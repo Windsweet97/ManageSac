@@ -52,7 +52,7 @@ export const catalog: Record<string, ModuleSpec> = {
   },
   attendance: {
     name: '到校與課堂考勤',
-    writers: teaching,
+    writers: [],
     fields: { 日期: 'date', 類別: '到校|課堂', 課程或時段: 'text', 出勤: '出席|遲到|缺席|請假' },
     initial: '已登記',
     steps: { 已登記: { 已作廢: teaching } },

@@ -4,7 +4,12 @@ const tokens = {};
 const uid = (n) => '00000000-0000-4000-8000-' + String(n).padStart(12, '0');
 async function call(n, path = '', body, status = body ? 201 : 200) {
   const res = await fetch(
-    'http://localhost:3001/api/' + (path === 'login' ? 'auth/dev-login' : 'campus' + path),
+    'http://localhost:3001/api/' +
+      (path === 'login'
+        ? 'auth/dev-login'
+        : path.startsWith('/attendance')
+          ? path.slice(1)
+          : 'campus' + path),
     {
       method: body ? 'POST' : 'GET',
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tokens[n] },
@@ -31,6 +36,10 @@ await change(5, '待行政審批', 1, 403);
 await change(4, '待行政審批', 1);
 await change(4, '待行政審批', 1, 409);
 await change(1, '已批准', 2);
+const linked = await call(11, '/attendance?date=' + local(0).slice(0, 10));
+const arrival = linked.rows.find((row) => row.slot === 'arrival');
+if (data.開始 <= linked.date + 'T08:00' && data.結束 >= linked.date + 'T08:01')
+  assert.equal(arrival.coverage, 'full');
 const gate = await call(9);
 assert.equal(gate.rows.find((r) => r.id === id).data.事由, undefined);
 assert.equal(gate.modules.length, 1);
@@ -55,14 +64,97 @@ const schedule = {
 };
 await add(4, 'schedule', schedule);
 await add(4, 'schedule', schedule, 409);
-const attendance = {
-  日期: local(0).slice(0, 10),
-  類別: '課堂',
-  出勤: '請假',
-  課程或時段: 'English',
+const lessons = (await call(11, '/attendance?date=' + schedule.開始.slice(0, 10))).rows;
+assert.ok(lessons.some((r) => r.course === 'English' && !r.template));
+const checkDay = '2026-09-15';
+const testLeave = await call(7, '/leave', {
+  studentId: uid(16),
+  data: { ...data, 開始: checkDay + 'T09:00' },
+});
+const session = async (slot) =>
+  (await call(5, '/attendance?date=' + checkDay)).rows.find(
+    (r) => r.studentId === uid(16) && r.slot === slot,
+  );
+assert.equal((await session('09:15')).coverage, 'none');
+await call(5, '/leave/' + testLeave.id, { revision: 0, state: '待行政審批' });
+await call(1, '/leave/' + testLeave.id, { revision: 1, state: '已批准' });
+assert.equal((await session('arrival')).coverage, 'none');
+assert.equal((await session('08:20')).coverage, 'partial');
+const excused = await session('09:15');
+assert.equal(excused.status, 'leave');
+await call(
+  5,
+  '/attendance/batch',
+  {
+    date: checkDay,
+    changes: [{ studentId: uid(16), slot: '09:15', version: excused.version, mark: 'absent' }],
+  },
+  400,
+);
+await call(7, '/leave/' + testLeave.id, { revision: 2, state: '已撤回' });
+assert.equal((await session('09:15')).status, 'pending');
+const date = '2026-09-14';
+const roll = async (n, d = date) => call(n, '/attendance?date=' + d);
+const first = (await roll(4)).rows.find(
+  (row) => row.studentId === studentId && row.slot === '08:20',
+);
+assert.ok(first.template);
+const batch = {
+  date,
+  changes: [{ studentId, slot: first.slot, version: first.version, mark: 'present' }],
 };
-await add(4, 'attendance', attendance);
-await add(4, 'attendance', attendance, 409);
+await call(5, '/attendance/batch', batch, 403);
+await call(6, '/attendance/batch', batch, 403);
+await call(4, '/attendance/batch', batch);
+await call(4, '/attendance/batch', batch, 409);
+const recorded = (await roll(6)).rows.find((row) => row.slot === first.slot);
+assert.equal(recorded.status, 'present');
+assert.equal((await roll(11)).rows.find((row) => row.slot === 'arrival').status, 'pending');
+await call(
+  4,
+  '/attendance/batch',
+  { date, changes: [{ studentId, slot: first.slot, version: recorded.version, mark: 'late' }] },
+  400,
+);
+await call(4, '/attendance/batch', {
+  date,
+  changes: [
+    { studentId, slot: first.slot, version: recorded.version, mark: 'late', note: 'checked' },
+  ],
+});
+assert.equal((await roll(11)).rows.find((row) => row.slot === first.slot).history.length, 2);
+const holiday = await roll(4, '2026-10-01');
+assert.ok(holiday.closed);
+assert.equal(holiday.rows[0].status, 'closed');
+await call(
+  4,
+  '/attendance/batch',
+  {
+    date: holiday.date,
+    changes: [
+      {
+        studentId: holiday.rows[0].studentId,
+        slot: 'arrival',
+        version: holiday.rows[0].version,
+        mark: 'absent',
+      },
+    ],
+  },
+  400,
+);
+const face = { eventId: 'arrival-001', studentId, date, slot: 'arrival', observedAt: '08:05' };
+await call(1, '/import/face-terminal/attendance', face);
+assert.equal((await call(1, '/attendance/import/face-terminal', face)).duplicate, true);
+assert.equal((await roll(11)).rows.find((row) => row.slot === 'arrival').status, 'late');
+await call(1, '/attendance/import/managebac', {
+  eventId: 'mb-1',
+  date,
+  studentId,
+  slot: '09:15',
+  mark: 'absent',
+});
+assert.equal((await roll(11)).rows.find((row) => row.slot === '09:15').status, 'absent');
+console.log('Attendance checks passed');
 const hw = await add(4, 'homework', { 題目: '1', 科目: 'Math', 要求: '1+1', 截止: local(20) });
 await call(11, '/homework/' + hw.id, { state: '已提交', revision: 0, note: '2' });
 await call(4, '/homework/' + hw.id, { state: '已批閱', revision: 1, note: '正確' });
@@ -86,10 +178,6 @@ await add(11, 'study', { 單字: 'blue', 釋義: '藍色', 例句: 'Blue sky' })
 await add(4, 'corner', { 主題: '會議', 內容: '週二' });
 assert.ok(!(await call(11)).rows.some((x) => x.kind === 'corner'));
 console.log('Campus modules passed');
-await call(1, '/import/face-terminal/attendance', {
-  studentId,
-  data: { ...attendance, 類別: '到校', 出勤: '出席' },
-});
 await call(4, '/import/managebac/schedule', { studentId, data: schedule }, 403);
 await call(1, '/import/managebac/schedule', {
   studentId,

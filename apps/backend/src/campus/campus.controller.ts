@@ -1,3 +1,4 @@
+import { importEvent } from '../attendance/attendance.controller';
 import { publicNotice, validateNotice } from './announcements';
 import type { NoticeFeed } from 'shared';
 import { feedKinds, project } from './integrations';
@@ -17,10 +18,7 @@ import { CampusRecord, Prisma } from '@prisma/client';
 import { RoleCode } from 'shared';
 import { Roles } from '../common/decorators/roles.decorator';
 import { AuthenticatedRequest } from '../common/types/authenticated-request.type';
-import {
-  resolveHomeroomTeacherStudentIds,
-  resolveHomeroomCoordinatorStudentIds,
-} from '../common/utils/homeroom-scope';
+import { roster } from './roster';
 import { schoolTimeZone } from '../common/utils/school-date';
 import { PrismaService } from '../prisma/prisma.service';
 import { catalog } from './catalog';
@@ -81,42 +79,6 @@ function actions(r: CampusRecord, u: Actor) {
       return choices.filter((x) => ['已拒絕', '已撤回'].includes(x));
   }
   return r.kind === 'ledger' && data.類別 === '充值' ? [] : choices;
-}
-async function roster(db: DB, u: Actor) {
-  let ids: string[] = [];
-  switch (u.role) {
-    case 'Student':
-      ids = [u.id];
-      break;
-    case 'Parent':
-      ids = (await db.parentStudent.findMany({ where: { parentId: u.id } })).map(
-        (x) => x.studentId,
-      );
-      break;
-    case 'Teacher':
-      ids = await resolveHomeroomTeacherStudentIds(db, u.id);
-      break;
-    case 'Coordinator':
-      ids = await resolveHomeroomCoordinatorStudentIds(db, u.id);
-      break;
-    case 'SecurityGuard':
-      ids = (
-        await db.campusRecord.findMany({
-          where: { kind: 'leave', state: { in: ['已批准', '已離校'] } },
-        })
-      ).map((x) => x.studentId!);
-      break;
-  }
-  return db.user.findMany({
-    where: {
-      ...(['Admin', 'Principal'].includes(u.role) ? {} : { id: { in: ids } }),
-      status: 'ACTIVE',
-      deletedAt: null,
-      roles: { some: { role: { code: 'STUDENT' } } },
-    },
-    select: { id: true, fullName: true, studentProfile: { select: { studentNumber: true } } },
-    orderBy: { fullName: 'asc' },
-  });
 }
 function event(u: Actor, state: string, note = '') {
   return { actor: u.id, role: u.role, state, note, at: new Date().toISOString() };
@@ -206,7 +168,7 @@ export class CampusController {
         (r.state !== '已發布' || time < d.開始 || time >= d.結束)
       )
         return [];
-      const allowed = actions(r, u);
+      const allowed = r.kind === 'attendance' && d.slot ? [] : actions(r, u);
       if (gate && !allowed.length) return [];
       return [
         {
@@ -216,7 +178,16 @@ export class CampusController {
           revision: r.revision,
           studentId: r.studentId,
           actions: allowed,
-          data: gate ? { 開始: d.開始, 結束: d.結束 } : d,
+          data: gate
+            ? { 開始: d.開始, 結束: d.結束 }
+            : r.kind === 'attendance' && d.slot
+              ? {
+                  日期: d.日期,
+                  類別: d.類別,
+                  課程或時段: d.課程或時段 + ' ' + d.start,
+                  出勤: d.出勤,
+                }
+              : d,
           history: gate
             ? []
             : (r.history as Fields[]).map(({ role, state, note, at }) => ({
@@ -235,6 +206,15 @@ export class CampusController {
       zone: schoolTimeZone(),
     };
   }
+  @Post('import/:source/attendance')
+  @Roles(RoleCode.Admin)
+  importAttendance(
+    @Param('source') source: string,
+    @Request() req: AuthenticatedRequest,
+    @Body() body: Parameters<typeof importEvent>[3],
+  ) {
+    return importEvent(this.db, req.user, source, body);
+  }
   @Post('import/:source/:kind')
   @Roles(RoleCode.Admin)
   importRecord(
@@ -246,12 +226,8 @@ export class CampusController {
     if (['feishu', 'lark'].includes(source) && kind === 'weekly') {
       return this.create('notice', req, { studentId: '', data: { ...body?.data, 渠道: '週報' } });
     }
-    if (source === 'managebac' && ['schedule', 'homework', 'attendance'].includes(kind))
+    if (source === 'managebac' && ['schedule', 'homework'].includes(kind))
       return this.create(kind, req, body);
-    if (source === 'face-terminal' && kind === 'attendance') {
-      if (body?.data?.出勤 !== '出席') throw new BadRequestException('只接受已核實的出席事件');
-      return this.create(kind, req, body);
-    }
     throw new BadRequestException('不支援此來源或資料類別');
   }
   @Post(':kind')
@@ -260,6 +236,7 @@ export class CampusController {
     @Request() { user: u }: AuthenticatedRequest,
     @Body() body: { studentId: string; data: Fields },
   ) {
+    if (kind === 'attendance') throw new BadRequestException('請使用考勤工作台');
     if (!visible(kind, u.role) || !catalog[kind].writers.includes(u.role))
       throw new ForbiddenException();
     const spec = catalog[kind],
@@ -278,32 +255,19 @@ export class CampusController {
         });
         if (duplicate) return { id: duplicate.id, state, duplicate: true };
       }
-      if (kind === 'ledger' || kind === 'attendance') {
+      if (kind === 'ledger') {
         await db.$queryRaw`SELECT id FROM users WHERE id=${studentId} FOR UPDATE`;
         const entries = await db.campusRecord.findMany({ where: { kind, studentId } });
-        if (kind === 'ledger') {
-          if (entries.some((x) => (x.data as Fields).交易編號 === data.交易編號))
-            throw new ConflictException('交易編號重複');
-          const balance = entries
-            .filter((x) => x.state === '已記帳')
-            .reduce((total, x) => {
-              const line = x.data as Fields;
-              return total + (line.類別 === '充值' ? 1 : -1) * Math.round(Number(line.金額) * 100);
-            }, 0);
-          if (data.類別 !== '充值' && balance < Math.round(Number(data.金額) * 100))
-            throw new ConflictException('餘額不足');
-        } else if (
-          entries.some((x) => {
-            const d = x.data as Fields;
-            return (
-              x.state !== '已作廢' &&
-              d.日期 === data.日期 &&
-              d.類別 === data.類別 &&
-              d.課程或時段 === data.課程或時段
-            );
-          })
-        )
-          throw new ConflictException('已有考勤紀錄，請先作廢再更正');
+        if (entries.some((x) => (x.data as Fields).交易編號 === data.交易編號))
+          throw new ConflictException('交易編號重複');
+        const balance = entries
+          .filter((x) => x.state === '已記帳')
+          .reduce((total, x) => {
+            const line = x.data as Fields;
+            return total + (line.類別 === '充值' ? 1 : -1) * Math.round(Number(line.金額) * 100);
+          }, 0);
+        if (data.類別 !== '充值' && balance < Math.round(Number(data.金額) * 100))
+          throw new ConflictException('餘額不足');
       }
       if (kind === 'leave' || kind === 'schedule') {
         if (data.結束 <= now()) throw new BadRequestException('時段已結束');
@@ -356,6 +320,7 @@ export class CampusController {
       if (!r || (!catalog[kind].global && !(await roster(db, u)).some((x) => x.id === r.studentId)))
         throw new ForbiddenException();
       if (r.revision !== body?.revision) throw new ConflictException('狀態已更新，請重新整理');
+      if (kind === 'attendance' && (r.data as Fields).slot) throw new ForbiddenException();
       if (kind === 'ledger' && (r.data as Fields).類別 === '充值')
         throw new BadRequestException('充值紀錄不可作廢');
       if (!actions(r, u).includes(body.state)) throw new ForbiddenException();

@@ -1,3 +1,4 @@
+import { AttendanceController } from './attendance/attendance.controller';
 import { CalendarController } from './campus/calendar.controller';
 import { CampusController } from './campus/campus.controller';
 import { Module } from '@nestjs/common';
@@ -29,6 +30,7 @@ import { TakeoutModule } from './takeout/takeout.module';
     }),
   ],
   controllers: [
+    AttendanceController,
     CalendarController,
     CampusController,
     ...(process.env.NODE_ENV === 'production' ? [] : [AuthController]),

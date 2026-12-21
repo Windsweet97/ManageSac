@@ -1,4 +1,5 @@
 import {
+  IconListCheck,
   IconSchool,
   IconClipboardCheck,
   IconLayoutDashboard,
@@ -20,5 +21,9 @@ export function canViewTakeout(user: SessionUser) {
 
 export function menuFor(user: SessionUser) {
   if (user.role === 'SecurityGuard') return [gate, { ...campus, label: '請假核驗' }];
-  return canViewTakeout(user) ? [workspace, campus, takeout] : [workspace, campus];
+  const items = [workspace, campus];
+  if (user.role !== 'DormManager')
+    items.push({ href: '/attendance', label: '考勤', icon: IconListCheck });
+  if (canViewTakeout(user)) items.push(takeout);
+  return items;
 }
