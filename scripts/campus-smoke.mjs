@@ -96,3 +96,38 @@ await call(1, '/import/managebac/schedule', {
   data: { ...schedule, 開始: local(100), 結束: local(200) },
 });
 console.log('Import checks passed');
+const bulletin = {
+  開始: local(-20),
+  結束: local(30),
+  標題: 'School news',
+  內容: 'Welcome',
+  渠道: '全校',
+};
+const weekly = {
+  ...bulletin,
+  週報連結: 'https://test.feishu.cn/wiki/Example123?token=removed',
+  通知: '#section1',
+};
+await call(11, '/notice', { data: bulletin }, 403);
+await call(4, '/import/feishu/weekly', { data: weekly }, 403);
+await call(
+  1,
+  '/import/feishu/weekly',
+  { data: { ...weekly, 週報連結: 'https://feishu.cn.invalid/wiki/Example123' } },
+  400,
+);
+const published = await call(1, '/notice', { data: bulletin });
+await call(1, '/notice', { data: { ...bulletin, 開始: local(10), 標題: 'Future' } });
+const imported = await Promise.all(
+  ['feishu', 'lark'].map((source) => call(1, '/import/' + source + '/weekly', { data: weekly })),
+);
+assert.equal(imported[0].id, imported[1].id);
+const feed = await call(11, '/announcements');
+assert.equal(feed.items.length, 2);
+assert.equal(
+  feed.items.find((item) => item.reportUrl).sections[0].url,
+  'https://test.feishu.cn/wiki/Example123#section1',
+);
+await call(1, '/notice/' + published.id, { revision: 0, state: '已撤下' });
+assert.equal((await call(6, '/announcements')).items.length, 1);
+console.log('School announcement checks passed');

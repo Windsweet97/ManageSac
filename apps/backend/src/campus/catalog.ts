@@ -69,7 +69,7 @@ export const catalog: Record<string, ModuleSpec> = {
     global: true,
     writers: ['Admin', 'Principal'],
     fields: {
-      渠道: '全校|LED|午間廣播',
+      渠道: '全校|週報|LED|午間廣播',
       標題: 'text',
       內容: 'textarea',
       開始: 'datetime-local',
