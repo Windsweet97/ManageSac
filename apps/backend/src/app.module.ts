@@ -1,3 +1,4 @@
+import { CalendarController } from './campus/calendar.controller';
 import { CampusController } from './campus/campus.controller';
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
@@ -28,6 +29,7 @@ import { TakeoutModule } from './takeout/takeout.module';
     }),
   ],
   controllers: [
+    CalendarController,
     CampusController,
     ...(process.env.NODE_ENV === 'production' ? [] : [AuthController]),
   ],

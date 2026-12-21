@@ -20,7 +20,11 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ replace }), usePathname:
 vi.mock('@/lib/api', () => ({
   api: {
     get: (url: string, ...args: unknown[]) =>
-      url === '/campus/announcements' ? news(url, ...args) : get(url, ...args),
+      url === '/campus/calendar'
+        ? Promise.resolve({ data: null })
+        : url === '/campus/announcements'
+          ? news(url, ...args)
+          : get(url, ...args),
   },
 }));
 

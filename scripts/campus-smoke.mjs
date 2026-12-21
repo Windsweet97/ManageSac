@@ -131,3 +131,24 @@ assert.equal(
 await call(1, '/notice/' + published.id, { revision: 0, state: '已撤下' });
 assert.equal((await call(6, '/announcements')).items.length, 1);
 console.log('School announcement checks passed');
+const school = await call(11, '/calendar');
+assert.equal(school.source, 'SAIE');
+assert.equal(school.events.filter((e) => e.start === '2026-10-30').length, 2);
+const endpoint = '/import/managebac/calendar';
+const testEvent = {
+  id: 'sample1',
+  start: '2027-02-15',
+  end: '2027-02-16',
+  type: 'campus',
+  zh: '測試',
+  en: 'Test',
+};
+await call(11, endpoint, { events: [testEvent] }, 403);
+await call(1, endpoint, { events: [{ ...testEvent, start: '2027-02-30' }] }, 400);
+await call(1, endpoint, { events: [testEvent, testEvent] }, 400);
+await call(1, endpoint, { events: [testEvent] });
+await call(1, endpoint, { events: [] }, 400);
+const updated = await call(6, '/calendar');
+assert.equal(updated.source, 'ManageBac');
+assert.deepEqual(updated.events, [testEvent]);
+console.log('Calendar checks passed');
