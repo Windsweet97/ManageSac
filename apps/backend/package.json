@@ -7,7 +7,7 @@
     "build": "tsc -p tsconfig.build.json",
     "start": "node dist/main.js",
     "typecheck": "tsc --noEmit",
-    "lint": "eslint \"src/**/*.ts\"",
+    "lint": "eslint \"src/**/*.ts\" \"test/**/*.ts\" --max-warnings=0",
     "test": "node --env-file=../../.env.example node_modules/vitest/vitest.mjs run",
     "test:coverage": "node --env-file=../../.env.example node_modules/vitest/vitest.mjs run --coverage"
   },

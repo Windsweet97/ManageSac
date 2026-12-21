@@ -18,7 +18,7 @@ interface ErrorStateProps {
 }
 
 export function ErrorState({
-  title = '出现了一些问题',
+  title = '暂时无法加载',
   description = '页面加载失败，请稍后重试。',
   requestId,
   onRetry,
@@ -36,17 +36,17 @@ export function ErrorState({
         className,
       )}
     >
-      <IconAlertTriangle aria-hidden="true" size={48} className="mb-4 text-danger" />
-      <h1 className="mb-2 text-xl font-medium text-gray-900">{title}</h1>
-      <p className="text-sm text-gray-500">{description}</p>
-      {requestId && <p className="mt-2 text-xs text-gray-400">错误代码：{requestId}</p>}
+      <IconAlertTriangle aria-hidden="true" size={36} className="mb-4 text-danger" />
+      <h2 className="mb-2 text-lg font-semibold text-ink">{title}</h2>
+      <p className="text-sm text-muted">{description}</p>
+      {requestId && <p className="mt-2 text-xs text-muted">错误代码：{requestId}</p>}
       <div className="mt-6 flex flex-wrap justify-center gap-3">
         {action ?? (
           <>
             {onRetry && <Button onClick={onRetry}>{retryLabel}</Button>}
             <Link
               href={backHref}
-              className="inline-flex h-10 items-center justify-center rounded-md border border-gray-300 bg-white px-4 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-gray-200 focus:ring-offset-1"
+              className="inline-flex min-h-11 items-center justify-center rounded-lg border border-line bg-white px-4 text-sm font-medium text-ink transition-colors hover:bg-neutral-50 "
             >
               {backLabel}
             </Link>

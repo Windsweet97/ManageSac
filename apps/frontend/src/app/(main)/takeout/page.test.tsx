@@ -3,9 +3,13 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useAuthStore, type Role } from '@/store/auth';
 import TakeoutPage from './page';
-import type { Permission, Student } from './takeout';
+import type { Permission, Student } from 'shared';
+vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(location.search) }));
 const { getMock, postMock } = vi.hoisted(() => ({ getMock: vi.fn(), postMock: vi.fn() }));
-vi.mock('@/lib/api', () => ({ api: { get: getMock, post: postMock } }));
+vi.mock('@/lib/api', async (original) => ({
+  ...(await original<typeof import('@/lib/api')>()),
+  api: { get: getMock, post: postMock },
+}));
 vi.mock('@/components/ui/Toast', () => ({ showToast: vi.fn() }));
 const rule: Permission = {
   id: 'rule-1',
@@ -40,14 +44,38 @@ function identity(role: Role) {
   useAuthStore.setState({
     user: { id: 'actor', email: 'actor@example.invalid', role },
     accessToken: 'token',
-    isAuthenticated: true,
   });
 }
 function defaultGet(students = roster) {
   getMock.mockImplementation((path: string) => {
-    if (path === '/takeout/students') return Promise.resolve({ data: students });
-    if (path === '/takeout/permissions')
-      return Promise.resolve({ data: [{ ...rule, createdByName: '示例教师 A' }] });
+    if (path.startsWith('/takeout/roster')) {
+      const params = new URL(path, 'http://localhost').searchParams;
+      const term = params.get('search')?.toLowerCase() ?? '';
+      const items = students
+        .filter((row) => row.studentName.toLowerCase().includes(term))
+        .map((row) => ({
+          ...row,
+          homeroomClassId: row.homeroomClassName,
+          activeCount: row.permissions.length,
+          revokedCount: 0,
+          permissions: row.permissions.map((item) => ({ ...item, createdByName: '示例教师 A' })),
+        }));
+      return Promise.resolve({
+        data: {
+          date: '2026-11-18',
+          timeZone: 'Asia/Singapore',
+          page: 1,
+          classes: [
+            { id: '1', name: '示例一班' },
+            { id: '2', name: '示例二班' },
+          ],
+          total: items.length,
+          students: items,
+          canManage: students.some((row) => row.manageable),
+          targets: items.filter((row) => row.manageable),
+        },
+      });
+    }
     if (path === '/takeout/today')
       return Promise.resolve({
         data: {
@@ -88,6 +116,7 @@ async function openForm() {
   return { user, dialog };
 }
 beforeEach(() => {
+  window.history.replaceState(null, '', '/takeout');
   vi.restoreAllMocks();
   getMock.mockReset();
   postMock.mockReset();
@@ -108,11 +137,13 @@ beforeEach(() => {
   postMock.mockResolvedValue({ data: {} });
 });
 describe('外卖名单、范围与设置', () => {
-  it('按班分组并组合创建人姓名，manageable=false 无勾选或操作', async () => {
+  it('按班分组并展示创建人姓名，manageable=false 无勾选或操作', async () => {
     render(<TakeoutPage />);
     expect(await screen.findByRole('heading', { name: /示例一班/ })).toBeInTheDocument();
     expect(screen.getByText('创建人：示例教师 A')).toBeInTheDocument();
-    expect(screen.getByText('每周二、四 · 午餐/晚餐 · 至 2027-08-31')).toBeInTheDocument();
+    expect(screen.getByRole('article', { name: '示例学生 A' })).toHaveTextContent(
+      '每周二、四 · 午餐/晚餐 · 至 2027-08-31',
+    );
     expect(
       within(screen.getByRole('article', { name: '示例学生 B' })).queryByRole('checkbox'),
     ).not.toBeInTheDocument();
@@ -120,6 +151,90 @@ describe('外卖名单、范围与设置', () => {
       within(screen.getByRole('article', { name: '示例学生 B' })).queryByRole('button'),
     ).not.toBeInTheDocument();
   });
+  it('只展开目标学生的其余规则，撤销历史独立按需读取', async () => {
+    const recent = { ...rule, id: 'rule-2', note: '新规则' };
+    const older = { ...rule, id: 'rule-3', note: '早期规则' };
+    const removed = {
+      ...rule,
+      id: 'rule-4',
+      status: 'REVOKED',
+      note: '已撤销',
+      revokedByName: '示例教师 A',
+    };
+    getMock
+      .mockResolvedValueOnce({
+        data: {
+          page: 1,
+          date: '2026-11-18',
+          timeZone: 'Asia/Singapore',
+          total: 1,
+          classes: [],
+          canManage: true,
+          targets: [roster[0]],
+          students: [
+            {
+              ...roster[0],
+              homeroomClassId: 'class-one',
+              permissions: [recent, rule],
+              activeCount: 3,
+              revokedCount: 1,
+            },
+          ],
+        },
+      })
+      .mockResolvedValueOnce({ data: [recent, rule, older] })
+      .mockResolvedValueOnce({ data: [removed] });
+    render(<TakeoutPage />);
+    const more = await screen.findByRole('button', { name: '再看 1 条规则' });
+    expect(getMock).toHaveBeenCalledOnce();
+    fireEvent.click(more);
+    expect(await screen.findByText('备注：早期规则')).toBeInTheDocument();
+    expect(getMock.mock.calls[1][0]).toBe('/takeout/permissions?status=ACTIVE&studentId=student-1');
+    fireEvent.click(screen.getByRole('button', { name: '收起规则' }));
+    expect(screen.queryByText('备注：早期规则')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /已撤销规则/ }));
+    expect(await screen.findByText('备注：已撤销')).toBeInTheDocument();
+    expect(getMock.mock.calls[2][0]).toBe(
+      '/takeout/permissions?status=REVOKED&studentId=student-1',
+    );
+    expect(getMock).toHaveBeenCalledTimes(3);
+  });
+
+  it('中文输入法选字期间保留原名单，确认后才按完整姓名筛选', async () => {
+    render(<TakeoutPage />);
+    const selected = await screen.findByRole('checkbox', { name: '选择示例学生 A' });
+    fireEvent.click(selected);
+    const search = screen.getByLabelText('搜索学生');
+    fireEvent.compositionStart(search);
+    fireEvent.change(search, { target: { value: 'xue' } });
+    expect(search).toHaveValue('xue');
+    expect(selected).toBeChecked();
+    expect(getMock).toHaveBeenCalledOnce();
+    fireEvent.change(search, { target: { value: '学生 B' } });
+    fireEvent.compositionEnd(search);
+    expect(await screen.findByRole('article', { name: '示例学生 B' })).toBeVisible();
+    expect(screen.queryByRole('article', { name: '示例学生 A' })).not.toBeInTheDocument();
+    expect(getMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('输入新筛选立即清空选择，合并连续输入，并取消未结束的旧请求', async () => {
+    render(<TakeoutPage />);
+    fireEvent.click(await screen.findByRole('checkbox', { name: '选择示例学生 A' }));
+    const search = screen.getByLabelText('搜索学生');
+    getMock.mockImplementationOnce(() => new Promise(() => undefined));
+    fireEvent.change(search, { target: { value: '学' } });
+    fireEvent.change(search, { target: { value: '学生 A' } });
+    expect(screen.queryByRole('article')).not.toBeInTheDocument();
+    await waitFor(() => expect(getMock).toHaveBeenCalledTimes(2));
+    expect(getMock.mock.calls[1][0]).toBe('/takeout/roster?search=%E5%AD%A6%E7%94%9F+A');
+    const previous = getMock.mock.calls[1][1].signal;
+    fireEvent.change(search, { target: { value: 'B' } });
+    expect(previous.aborted).toBe(true);
+    expect(await screen.findByRole('article', { name: '示例学生 B' })).toBeVisible();
+    expect(screen.getByRole('button', { name: '设置外卖权限' })).toBeDisabled();
+    expect(getMock).toHaveBeenCalledTimes(3);
+  });
+
   it.each(['Admin', 'Principal', 'Coordinator'] as Role[])(
     '%s 只读视图不提供写入入口',
     async (role) => {
@@ -257,7 +372,7 @@ describe('外卖名单、范围与设置', () => {
       ),
     );
     await waitFor(() =>
-      expect(getMock.mock.calls.filter(([url]) => url === '/takeout/students')).toHaveLength(2),
+      expect(getMock.mock.calls.filter(([url]) => url === '/takeout/roster')).toHaveLength(2),
     );
   });
   it('撤销未知结果同样暂停写操作且不自动重发', async () => {
@@ -271,18 +386,25 @@ describe('外卖名单、范围与设置', () => {
     expect(postMock).toHaveBeenCalledTimes(1);
   });
   it('今日领取为只读分组，显示学校确认时间与确认人', async () => {
-    render(<TakeoutPage />);
+    const { rerender } = render(<TakeoutPage />);
     const user = userEvent.setup();
     await screen.findByText('示例学生 A');
     await user.click(screen.getByRole('tab', { name: '今日领取' }));
-    expect(screen.getByRole('region', { name: '待领取' })).toHaveTextContent('待领取 1');
+    expect(location.search).toBe('?view=today');
+    rerender(<TakeoutPage />);
+    expect(await screen.findByRole('region', { name: '待领取' })).toHaveTextContent('待领取 1');
     expect(screen.getByRole('region', { name: '已领取' })).toHaveTextContent(
       '12:25 · 确认人：示例门岗',
     );
     expect(screen.queryByRole('button', { name: /确认领取|撤销领取/ })).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: '晚餐' }));
+    expect(location.search).toBe('?view=today&meal=DINNER');
+    rerender(<TakeoutPage />);
     await waitFor(() =>
-      expect(getMock).toHaveBeenCalledWith('/takeout/today', { params: { meal: 'DINNER' } }),
+      expect(getMock).toHaveBeenCalledWith('/takeout/today', {
+        params: { meal: 'DINNER' },
+        signal: expect.any(AbortSignal),
+      }),
     );
   });
   it('初始加载显示骨架，空名单说明当前没有负责的行政班', async () => {
@@ -318,8 +440,8 @@ describe('外卖名单、范围与设置', () => {
     const user = userEvent.setup();
     await screen.findByText('示例学生 A');
     await user.type(screen.getByLabelText('搜索学生'), '不存在');
-    expect(screen.getByText('没有匹配的学生')).toBeInTheDocument();
+    expect(await screen.findByText('没有匹配的学生')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: '清除筛选' }));
-    expect(screen.getByText('示例学生 A')).toBeInTheDocument();
+    expect(await screen.findByText('示例学生 A')).toBeInTheDocument();
   });
 });

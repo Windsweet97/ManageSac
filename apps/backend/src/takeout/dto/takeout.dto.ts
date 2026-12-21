@@ -1,3 +1,5 @@
+import { Type, Transform } from 'class-transformer';
+import { MAX_NOTE_LENGTH, MAX_STUDENTS, type RuleInput, type RosterQuery } from 'shared';
 import {
   TakeoutMeal,
   TakeoutPermissionStatus,
@@ -11,26 +13,29 @@ import {
   IsArray,
   IsEnum,
   IsOptional,
+  IsInt,
+  Min,
+  Max,
   IsString,
   IsUUID,
   Matches,
   MaxLength,
 } from 'class-validator';
 
-export class CreateTakeoutPermissionDto {
+export class CreateTakeoutPermissionDto implements RuleInput {
   @IsArray()
   @ArrayMinSize(1)
-  @ArrayMaxSize(300)
+  @ArrayMaxSize(MAX_STUDENTS)
   @ArrayUnique()
   @IsUUID('all', { each: true })
-  studentIds: string[];
+  studentIds!: string[];
 
   @IsEnum(TakeoutPermissionType)
-  type: TakeoutPermissionType;
+  type!: TakeoutPermissionType;
 
   @IsString()
   @Matches(/^\d{4}-\d{2}-\d{2}$/)
-  startDate: string;
+  startDate!: string;
 
   @IsOptional()
   @IsString()
@@ -47,11 +52,11 @@ export class CreateTakeoutPermissionDto {
   @ArrayMinSize(1)
   @ArrayUnique()
   @IsEnum(TakeoutMeal, { each: true })
-  meals: TakeoutMeal[];
+  meals!: TakeoutMeal[];
 
   @IsOptional()
   @IsString()
-  @MaxLength(200)
+  @MaxLength(MAX_NOTE_LENGTH)
   note?: string;
 }
 
@@ -65,15 +70,36 @@ export class TakeoutPermissionQueryDto {
   status?: TakeoutPermissionStatus;
 }
 
+export class TakeoutRosterQueryDto implements RosterQuery {
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(1000000)
+  page?: number;
+
+  @IsOptional()
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+  @IsString()
+  @MaxLength(120)
+  search?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  homeroom?: string;
+}
+
 export class TakeoutMealQueryDto {
+  @IsOptional()
   @IsEnum(TakeoutMeal)
-  meal: TakeoutMeal;
+  meal?: TakeoutMeal;
 }
 
 export class ConfirmTakeoutPickupDto {
   @IsEnum(TakeoutMeal)
-  meal: TakeoutMeal;
+  meal!: TakeoutMeal;
 
   @IsUUID()
-  studentId: string;
+  studentId!: string;
 }

@@ -15,11 +15,9 @@ describe('外卖今日列表学校时区投影', () => {
       vi.useFakeTimers();
       vi.setSystemTime(new Date('2026-11-18T01:00:00Z'));
       const prisma = {
-        user: {
-          findFirst: vi.fn().mockResolvedValue({ roles: [{ role: { code: 'PRINCIPAL' } }] }),
-        },
-        takeoutPermission: { findMany: vi.fn().mockResolvedValue([]) },
-        takeoutPickup: { findMany: vi.fn().mockResolvedValue([]) },
+        $transaction: (read: (db: unknown) => unknown) => read(prisma),
+        role: { findMany: vi.fn().mockResolvedValue([{ code: 'PRINCIPAL' }]) },
+        $queryRaw: vi.fn().mockResolvedValue([]),
       };
       const service = new TakeoutService(prisma as unknown as PrismaService);
       const result = await service.today('LUNCH', 'actor', RoleCode.Principal);

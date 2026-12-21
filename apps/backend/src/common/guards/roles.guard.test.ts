@@ -3,7 +3,7 @@ import { Reflector } from '@nestjs/core';
 import { RoleCode } from 'shared';
 import { describe, expect, it, vi } from 'vitest';
 import { RolesGuard } from './roles.guard';
-import { TAKEOUT_READ_ROLES } from '../../takeout/takeout.service';
+import { TAKEOUT_READ_ROLES } from '../../takeout/takeout.access';
 
 describe('外卖角色矩阵', () => {
   it.each(Object.values(RoleCode))('%s 仅可使用显式授权的入口', (role) => {

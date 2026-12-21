@@ -1,7 +1,7 @@
 import { ForbiddenException, Inject, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { RoleCode } from 'shared';
-import { resolveHomeroomTeacherStudentIds } from '../../common/utils/homeroom-scope';
+import { ACTIVE_STUDENT, teacherEnrollment } from '../../common/utils/homeroom-scope';
 import { PrismaService } from '../../prisma/prisma.service';
 
 @Injectable()
@@ -13,7 +13,7 @@ export class TemplateService {
     let scope: Prisma.UserWhereInput;
     switch (role) {
       case RoleCode.Teacher:
-        scope = { id: { in: await resolveHomeroomTeacherStudentIds(this.prisma, actorId) } };
+        scope = { homeroomStudentEnrollments: { some: teacherEnrollment(actorId) } };
         break;
       case RoleCode.Parent:
         scope = { studentLinks: { some: { parentId: actorId } } };
@@ -25,12 +25,7 @@ export class TemplateService {
         throw new ForbiddenException('权限不足');
     }
     return this.prisma.user.findMany({
-      where: {
-        ...scope,
-        status: 'ACTIVE',
-        deletedAt: null,
-        roles: { some: { role: { code: 'STUDENT' } } },
-      },
+      where: { ...ACTIVE_STUDENT, ...scope },
       select: { id: true, fullName: true },
       orderBy: [{ fullName: 'asc' }, { id: 'asc' }],
       take: limit,

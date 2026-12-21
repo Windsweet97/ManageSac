@@ -12,13 +12,13 @@
     "baseUrl": "./",
     "incremental": true,
     "skipLibCheck": true,
-    "strictNullChecks": true,
-    "noImplicitAny": true,
-    "strictBindCallApply": true,
     "forceConsistentCasingInFileNames": true,
     "noFallthroughCasesInSwitch": true,
     "paths": {
       "@/*": ["src/*"]
-    }
-  }
+    },
+    "allowJs": true,
+    "strict": true
+  },
+  "include": ["src/**/*.ts", "test/**/*.ts", "vitest.config.mts"]
 }
