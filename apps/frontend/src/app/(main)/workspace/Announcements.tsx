@@ -1,4 +1,5 @@
 'use client';
+import { SchoolCalendarPanel } from './SchoolCalendarPanel';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { IconSpeakerphone, IconArrowUpRight, IconRefresh } from '@tabler/icons-react';
@@ -46,6 +47,7 @@ export function Announcements() {
           <IconRefresh size={18} />
         </button>
       </header>
+      <SchoolCalendarPanel />
       {error ? (
         <p role="alert" className="p-5 text-sm text-danger">
           {t('公告暫時無法載入')}{' '}

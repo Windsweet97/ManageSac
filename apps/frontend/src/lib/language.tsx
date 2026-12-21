@@ -11,6 +11,9 @@ import dictionary from './en.json';
 const terms: Record<string, string> = dictionary;
 const key = 'managesac.locale';
 const Language = createContext({ english: false, toggle: () => {} });
+export function useEnglish() {
+  return useContext(Language).english;
+}
 function savedLanguage() {
   try {
     return localStorage.getItem(key) === 'en';
