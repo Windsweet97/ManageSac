@@ -14,7 +14,8 @@ export default function MainLayout({ children }: { children: React.ReactNode }) 
   const { ready, restore, user, expiresAt, clear } = useAuthStore();
   const router = useRouter();
   const path = usePathname();
-  const gateRedirect = user?.role === 'SecurityGuard' && path !== '/takeout/gate';
+  const gateRedirect =
+    user?.role === 'SecurityGuard' && path !== '/takeout/gate' && path !== '/workspace';
   useEffect(() => {
     restore();
   }, [restore]);
@@ -50,7 +51,7 @@ export default function MainLayout({ children }: { children: React.ReactNode }) 
         >
           ☰
         </button>
-        <span className="mr-auto font-semibold text-primary-dark">模块开发工作台</span>
+        <span className="mr-auto font-semibold text-primary-dark">ManageSac</span>
         <span className="hidden text-sm text-gray-500 sm:block">
           {roleLabels[user.role as RoleCode]}
         </span>

@@ -330,3 +330,19 @@ model TakeoutCommand {
   @@id([actorId, key])
   @@map("takeout_commands")
 }
+
+model CampusRecord {
+  id        String   @id @default(uuid())
+  kind      String
+  studentId String?
+  authorId  String
+  data      Json
+  state     String
+  history   Json
+  revision  Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([kind, studentId, state])
+  @@map("campus_records")
+}
