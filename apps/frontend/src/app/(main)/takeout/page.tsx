@@ -1,4 +1,5 @@
 'use client';
+import { useTranslation } from '@/lib/language';
 
 import { Suspense, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
@@ -22,6 +23,8 @@ function changeView(view: 'students' | 'today', meal?: Meal) {
 }
 
 function Management() {
+  const t = useTranslation();
+
   const params = useSearchParams();
   const initial = mealOptions.find(({ value }) => value === params?.get('meal'))?.value;
   const tab = params?.get('view') === 'today' ? 'today' : 'students';
@@ -30,9 +33,9 @@ function Management() {
   if (forbidden) return <ForbiddenState />;
   return (
     <div className="space-y-4">
-      <h1>外卖管理</h1>
+      <h1>{t('外卖管理')}</h1>
       <Tabs
-        label="外卖管理视图"
+        label={t('外卖管理视图')}
         panel="takeout-panel"
         options={views}
         value={tab}

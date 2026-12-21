@@ -1,4 +1,5 @@
 'use client';
+import { useTranslation } from '@/lib/language';
 
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
@@ -20,6 +21,8 @@ export function Dialog({
   onClose,
   children,
 }: DialogProps) {
+  const t = useTranslation();
+
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   useEffect(() => {
@@ -57,11 +60,11 @@ export function Dialog({
       <div className={clsx('flex min-w-0 flex-col', placement !== 'center' && 'h-full')}>
         <header className="flex shrink-0 items-center justify-between gap-4 border-b border-line py-3 pl-6 pr-4">
           <h2 id={titleId} className="text-lg">
-            {title}
+            {t(title)}
           </h2>
           <button
             type="button"
-            aria-label="关闭"
+            aria-label={t('关闭')}
             className="icon-button"
             disabled={busy}
             onClick={onClose}

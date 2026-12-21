@@ -1,4 +1,5 @@
 'use client';
+import { useTranslation } from '@/lib/language';
 
 import { useCallback, useEffect, useState } from 'react';
 import { IconX, IconCircleCheck, IconInfoCircle } from '@tabler/icons-react';
@@ -51,6 +52,8 @@ export function ToastContainer() {
 }
 
 function ToastItem({ toast, onDone }: { toast: Toast; onDone: (id: number) => void }) {
+  const t = useTranslation();
+
   useEffect(() => {
     const timer = window.setTimeout(() => onDone(toast.id), 3500);
     return () => window.clearTimeout(timer);
@@ -64,11 +67,11 @@ function ToastItem({ toast, onDone }: { toast: Toast; onDone: (id: number) => vo
       )}
     >
       <Icon size={20} aria-hidden />
-      {toast.message}
+      {t(toast.message)}
       <button
         className="icon-button"
         type="button"
-        aria-label="关闭提示"
+        aria-label={t('关闭提示')}
         onClick={() => onDone(toast.id)}
       >
         <IconX size={16} aria-hidden />

@@ -1,10 +1,13 @@
 'use client';
+import { useTranslation } from '@/lib/language';
 
 import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuthStore } from '@/store/auth';
 
 export default function Home() {
+  const t = useTranslation();
+
   const router = useRouter();
   useEffect(() => {
     useAuthStore.getState().restore();
@@ -15,7 +18,7 @@ export default function Home() {
   }, [router]);
   return (
     <main role="status" className="p-6 text-sm text-muted">
-      正在打开工作台…
+      {t('正在打开工作台…')}
     </main>
   );
 }

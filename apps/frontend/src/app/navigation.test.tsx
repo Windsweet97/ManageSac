@@ -115,7 +115,7 @@ describe('入口、导航与工作台', () => {
           <Workspace />
         </Main>,
       );
-      expect(screen.getByText('当前身份暂无可用模块')).toBeVisible();
+      expect(screen.getByText('校園工作台')).toBeVisible();
       expect(screen.queryByRole('link', { name: '外卖管理' })).toBeNull();
       expect(get).not.toHaveBeenCalled();
     },

@@ -1,4 +1,5 @@
 'use client';
+import { demoName, useTranslation } from '@/lib/language';
 
 import { useState, type FormEvent } from 'react';
 import {
@@ -52,10 +53,12 @@ function Options<T extends string>({
   onChange,
   weekdays,
 }: OptionsProps<T>) {
+  const t = useTranslation();
+
   const errorId = weekdays ? 'weekdays-error' : 'meals-error';
   return (
     <fieldset aria-describedby={error ? errorId : undefined} className="min-w-0">
-      <legend className="mb-2 text-sm font-medium">{label}</legend>
+      <legend className="mb-2 text-sm font-medium">{t(label)}</legend>
       <div
         className={
           weekdays
@@ -71,7 +74,7 @@ function Options<T extends string>({
             <input
               type="checkbox"
               className={weekdays ? 'sr-only' : undefined}
-              aria-label={weekdays ? '星期' + label : undefined}
+              aria-label={t(weekdays ? '星期' + label : undefined)}
               checked={values.includes(value)}
               onChange={(event) =>
                 onChange(
@@ -79,13 +82,13 @@ function Options<T extends string>({
                 )
               }
             />
-            {label}
+            {t(label)}
           </label>
         ))}
       </div>
       {error && (
         <p id={errorId} role="alert" className="mt-2 text-sm text-danger">
-          {error}
+          {t(error)}
         </p>
       )}
     </fieldset>
@@ -101,6 +104,8 @@ export function PermissionForm({
   onUnknown,
   onForbidden,
 }: PermissionFormProps) {
+  const t = useTranslation();
+
   const [form, setForm] = useState<RuleForm>({
     type: 'SINGLE_DAY',
     startDate: today,
@@ -122,7 +127,7 @@ export function PermissionForm({
   );
   const yearEnd = years?.length === 1 ? schoolDate(years[0].endDate, timeZone) : '';
   const errors = submitted && yearEnd ? validateRule(form, today, yearEnd) : {};
-  const names = students.map(({ studentName }) => studentName).join('、');
+  const names = students.map(({ studentName }) => demoName(studentName, t)).join(t('、'));
 
   function change(patch: Partial<RuleForm>) {
     setForm((previous) => ({ ...previous, ...patch }));
@@ -159,14 +164,16 @@ export function PermissionForm({
   }
 
   return (
-    <Dialog title="设置外卖权限" placement="right" busy={busy} onClose={onClose}>
+    <Dialog title={t('设置外卖权限')} placement="right" busy={busy} onClose={onClose}>
       <form className="flex min-h-0 flex-1 flex-col" onSubmit={save} noValidate>
         <div className="min-h-0 flex-1 space-y-6 overflow-y-auto p-4 sm:p-6">
           <div className="rounded-xl bg-neutral-50 p-4 text-sm">
-            <p className="font-medium">已选择 {students.length} 名学生</p>
+            <p className="font-medium">
+              {t('已选择')} {students.length} {t('名学生')}
+            </p>
             {students.length > 8 ? (
               <details className="mt-2 text-muted">
-                <summary className="cursor-pointer">查看名单</summary>
+                <summary className="cursor-pointer">{t('查看名单')}</summary>
                 <p className="mt-2 max-h-36 overflow-y-auto break-words leading-6">{names}</p>
               </details>
             ) : (
@@ -174,28 +181,36 @@ export function PermissionForm({
             )}
           </div>
           {loading ? (
-            <SkeletonLoader label="正在读取学年" count={3} />
+            <SkeletonLoader label={t('正在读取学年')} count={3} />
           ) : !yearEnd ? (
             <div role="alert" className="space-y-4 text-sm text-danger">
               <p>
-                {error?.status === 403
-                  ? '无权读取学年信息。'
-                  : (error?.message ?? '当前有效学年未唯一确定，请联系管理员')}
+                {t(
+                  error?.status === 403
+                    ? '无权读取学年信息。'
+                    : (error?.message ?? '当前有效学年未唯一确定，请联系管理员'),
+                )}
               </p>
               <Button variant="secondary" onClick={error?.status === 403 ? onForbidden : reload}>
-                {error?.status === 403 ? '返回' : '重试读取学年'}
+                {t(error?.status === 403 ? '返回' : '重试读取学年')}
               </Button>
             </div>
           ) : (
             <>
               <p className="text-sm text-muted">
-                <span className="inline-block">学校日期：{today}</span>
+                <span className="inline-block">
+                  {t('学校日期：')}
+                  {today}
+                </span>
                 {' · '}
-                <span className="inline-block">学年结束日：{yearEnd}</span>
+                <span className="inline-block">
+                  {t('学年结束日：')}
+                  {yearEnd}
+                </span>
               </p>
               <fieldset disabled={busy} className="min-w-0 space-y-6">
                 <Select
-                  label="规则类型 *"
+                  label={t('规则类型 *')}
                   value={form.type}
                   required
                   error={errors.type}
@@ -207,7 +222,7 @@ export function PermissionForm({
                 />
                 <div className="grid gap-4 sm:grid-flow-col sm:auto-cols-fr">
                   <Input
-                    label="开始日期 *"
+                    label={t('开始日期 *')}
                     type="date"
                     min={today}
                     max={yearEnd}
@@ -218,7 +233,7 @@ export function PermissionForm({
                   />
                   {['DATE_RANGE', 'WEEKLY'].includes(form.type) && (
                     <Input
-                      label={form.type === 'DATE_RANGE' ? '结束日期 *' : '结束日期'}
+                      label={t(form.type === 'DATE_RANGE' ? '结束日期 *' : '结束日期')}
                       type="date"
                       min={form.startDate || today}
                       max={yearEnd}
@@ -231,12 +246,15 @@ export function PermissionForm({
                   )}
                 </div>
                 {form.type === 'LONG_TERM' && (
-                  <p className="text-sm text-muted">至当前学年结束（{yearEnd}）</p>
+                  <p className="text-sm text-muted">
+                    {t('至当前学年结束（')}
+                    {yearEnd}）
+                  </p>
                 )}
                 {form.type === 'WEEKLY' && (
                   <Options
                     weekdays
-                    label="星期 *（可多选）"
+                    label={t('星期 *（可多选）')}
                     options={weekdayOptions}
                     values={form.weekdays}
                     error={errors.weekdays}
@@ -244,7 +262,7 @@ export function PermissionForm({
                   />
                 )}
                 <Options
-                  label="餐次 *（至少一个）"
+                  label={t('餐次 *（至少一个）')}
                   options={mealOptions}
                   values={form.meals}
                   error={errors.meals}
@@ -253,7 +271,7 @@ export function PermissionForm({
                 <div>
                   <div className="mb-2 flex justify-between">
                     <label htmlFor="takeout-note" className="text-sm font-medium">
-                      备注
+                      {t('备注')}
                     </label>
                     <span id="note-length" className="text-xs text-muted">
                       {form.note.length}/{MAX_NOTE_LENGTH}
@@ -271,28 +289,28 @@ export function PermissionForm({
                   />
                   {errors.note && (
                     <p role="alert" className="text-sm text-danger">
-                      {errors.note}
+                      {t(errors.note)}
                     </p>
                   )}
                 </div>
               </fieldset>
               <p className="text-sm leading-6 text-muted">
-                新规则对所选学生同时生效。已有规则会保留，如需修改请先撤销旧规则。
+                {t('新规则对所选学生同时生效。已有规则会保留，如需修改请先撤销旧规则。')}
               </p>
             </>
           )}
           {serverError && (
             <p role="alert" className="notice break-words bg-danger-light text-danger">
-              {serverError}
+              {t(serverError)}
             </p>
           )}
         </div>
         <DialogFooter>
           <Button variant="secondary" disabled={busy} onClick={onClose}>
-            取消
+            {t('取消')}
           </Button>
           <Button type="submit" loading={busy} disabled={!yearEnd}>
-            确认设置
+            {t('确认设置')}
           </Button>
         </DialogFooter>
       </form>

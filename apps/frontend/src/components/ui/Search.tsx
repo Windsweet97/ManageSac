@@ -1,3 +1,4 @@
+import { useTranslation } from '@/lib/language';
 import { IconSearch, IconX } from '@tabler/icons-react';
 import { useId, useRef, useState } from 'react';
 
@@ -10,6 +11,8 @@ export function Search({
   value: string;
   onChange: (text: string) => void;
 }) {
+  const t = useTranslation();
+
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
   // 输入法选字期间只更新输入框，避免用未完成的拼音筛选名单。
@@ -18,7 +21,7 @@ export function Search({
   return (
     <div className="relative min-w-0">
       <label htmlFor={id} className="sr-only">
-        {label}
+        {t(label)}
       </label>
       <IconSearch
         size={18}
@@ -31,7 +34,7 @@ export function Search({
         id={id}
         maxLength={120}
         value={text}
-        placeholder={label}
+        placeholder={t(label)}
         onCompositionStart={(e) => setDraft(e.currentTarget.value)}
         onCompositionEnd={(e) => {
           setDraft(null);
@@ -46,7 +49,7 @@ export function Search({
       {text && (
         <button
           type="button"
-          aria-label="清空输入"
+          aria-label={t('清空输入')}
           className="icon-button absolute right-0 top-0"
           onClick={() => {
             setDraft(null);

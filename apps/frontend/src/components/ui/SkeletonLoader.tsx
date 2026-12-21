@@ -1,3 +1,4 @@
+import { useTranslation } from '@/lib/language';
 import clsx from 'clsx';
 
 interface SkeletonLoaderProps {
@@ -11,8 +12,10 @@ export function SkeletonLoader({
   count = 5,
   label = '正在加载',
 }: SkeletonLoaderProps) {
+  const t = useTranslation();
+
   return (
-    <div className="space-y-2" role="status" aria-label={label} aria-busy="true">
+    <div className="space-y-2" role="status" aria-label={t(label)} aria-busy="true">
       {Array.from({ length: count }, (_, index) => (
         <div
           key={index}

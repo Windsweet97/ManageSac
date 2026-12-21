@@ -1,4 +1,6 @@
 'use client';
+import { useTranslation } from '@/lib/language';
+
 import { useCallback, useMemo, useState } from 'react';
 import { IconAlertTriangle, IconPlus, IconRefresh, IconSchool } from '@tabler/icons-react';
 import {
@@ -62,6 +64,8 @@ function useSelection() {
 }
 
 export function RosterView({ unknown, setUnknown, onForbidden }: RosterProps) {
+  const t = useTranslation();
+
   const role = useAuthStore((s) => s.user?.role);
   const [search, setSearch] = useState('');
   const [homeroom, setHomeroom] = useState('');
@@ -71,7 +75,7 @@ export function RosterView({ unknown, setUnknown, onForbidden }: RosterProps) {
   const selection = useSelection();
   const { selected, clear, toggle, selectAll } = selection;
   const url = withQuery('/takeout/roster', {
-    search: search.trim(),
+    search: search.trim().replace(/^demo student(?= |$)/i, '示例学生'),
     homeroom,
     page: page > 1 ? page : undefined,
   });
@@ -116,11 +120,11 @@ export function RosterView({ unknown, setUnknown, onForbidden }: RosterProps) {
         <section role="alert" className="notice bg-warning-light text-warning">
           <IconAlertTriangle size={20} aria-hidden />
           <div className="space-y-2">
-            <p className="font-medium">写入结果未知，请刷新核对名单与规则，避免重复提交。</p>
-            <p>{unknown}</p>
+            <p className="font-medium">{t('写入结果未知，请刷新核对名单与规则，避免重复提交。')}</p>
+            <p>{t(unknown)}</p>
             <div className="flex flex-wrap gap-2">
               <Button variant="secondary" disabled={loading} onClick={refresh}>
-                刷新核对
+                {t('刷新核对')}
               </Button>
               {verifying && data && (
                 <Button
@@ -129,7 +133,7 @@ export function RosterView({ unknown, setUnknown, onForbidden }: RosterProps) {
                     setVerifying(false);
                   }}
                 >
-                  已核对，恢复操作
+                  {t('已核对，恢复操作')}
                 </Button>
               )}
             </div>
@@ -138,11 +142,15 @@ export function RosterView({ unknown, setUnknown, onForbidden }: RosterProps) {
       )}
       <div className="flex flex-wrap items-center gap-2 sm:gap-4">
         <div className="w-full sm:min-w-48 sm:max-w-sm sm:flex-1">
-          <Search label="搜索学生" value={search} onChange={(term) => filter(term, homeroom)} />
+          <Search
+            label={t('搜索学生')}
+            value={search}
+            onChange={(term) => filter(term, homeroom)}
+          />
         </div>
         <div className="min-w-0 flex-1 sm:max-w-48">
           <Select
-            aria-label="行政班"
+            aria-label={t('行政班')}
             value={homeroom}
             onChange={(e) => filter(search, e.target.value)}
             options={[
@@ -153,33 +161,33 @@ export function RosterView({ unknown, setUnknown, onForbidden }: RosterProps) {
         </div>
         <Button variant="secondary" className="sm:ml-auto" disabled={loading} onClick={refresh}>
           <IconRefresh size={16} aria-hidden />
-          刷新
+          {t('刷新')}
         </Button>
       </div>
       {loading && (
         <div className="panel p-6">
-          <SkeletonLoader label="正在加载外卖名单" count={5} />
+          <SkeletonLoader label={t('正在加载外卖名单')} count={5} />
         </div>
       )}
       {error && (
-        <ErrorState description={error.message} requestId={error.requestId} onRetry={refresh} />
+        <ErrorState description={t(error.message)} requestId={error.requestId} onRetry={refresh} />
       )}
       {data &&
         (!data.total ? (
           <EmptyState
             icon={<IconSchool size={32} />}
-            title={
+            title={t(
               filtered
                 ? '没有匹配的学生'
                 : role === 'Teacher'
                   ? '当前没有负责的行政班'
-                  : '当前范围内暂无学生'
-            }
-            description={filtered ? '请调整姓名或行政班筛选。' : '请确认行政班归属及授权范围。'}
+                  : '当前范围内暂无学生',
+            )}
+            description={t(filtered ? '请调整姓名或行政班筛选。' : '请确认行政班归属及授权范围。')}
             action={
               filtered && (
                 <Button variant="secondary" onClick={() => filter('', '')}>
-                  清除筛选
+                  {t('清除筛选')}
                 </Button>
               )
             }
@@ -193,7 +201,7 @@ export function RosterView({ unknown, setUnknown, onForbidden }: RosterProps) {
                     type="checkbox"
                     checked={checked}
                     disabled={locked || !targets.length}
-                    aria-label={pageOnly ? '选择本页可管理学生' : '选择当前筛选内可管理学生'}
+                    aria-label={t(pageOnly ? '选择本页可管理学生' : '选择当前筛选内可管理学生')}
                     ref={(input) => {
                       if (input)
                         input.indeterminate =
@@ -202,52 +210,55 @@ export function RosterView({ unknown, setUnknown, onForbidden }: RosterProps) {
                     onChange={(event) => (event.target.checked ? selectAll(targets) : clear())}
                   />
                   <span>
-                    {pageOnly ? '全选本页' : '全选'}
+                    {t(pageOnly ? '全选本页' : '全选')}
                     {!pageOnly && (
                       <span className="hidden min-[370px]:inline">（{targets.length}）</span>
                     )}
                   </span>
                 </label>
                 <span role="status" className="sr-only">
-                  已选 {selected.size} 人
+                  {t('已选')} {selected.size} {t('人')}
                 </span>
                 {selected.size > 0 && (
                   <button
                     className="text-link min-h-11 text-sm"
                     type="button"
-                    aria-label="清空已选"
+                    aria-label={t('清空已选')}
                     onClick={clear}
                   >
-                    清空
+                    {t('清空')}
                   </button>
                 )}
                 <Button
                   className="ml-auto max-sm:px-3"
-                  aria-label="设置外卖权限"
+                  aria-label={t('设置外卖权限')}
                   disabled={locked || !selected.size}
                   onClick={() => setDialog({ kind: 'create', students: [...selected.values()] })}
                 >
                   <IconPlus size={16} aria-hidden className="hidden sm:block" />
                   <span>
-                    设置<span className="hidden sm:inline">外卖</span>权限
+                    {t('设置外卖权限')}
                     {selected.size > 0 && '（' + selected.size + '）'}
                   </span>
                 </Button>
               </div>
             ) : (
-              <p className="text-sm text-muted">当前为只读视图 · 共 {data.total} 名学生</p>
+              <p className="text-sm text-muted">
+                {t('当前为只读视图 · 共')} {data.total} {t('名学生')}
+              </p>
             )}
             {pageOnly && (
               <p className="text-sm text-muted">
-                本次最多设置 {MAX_STUDENTS} 人，可缩小筛选范围后全选。
+                {t('本次最多设置')} {MAX_STUDENTS} {t('人，可缩小筛选范围后全选。')}
               </p>
             )}
             {groups.map(({ id, name, students }) => (
               <section key={id} className="panel">
                 <h2 className="flex items-center gap-2 border-b border-line px-4 py-4 text-sm sm:px-6">
-                  {name}
+                  {t(name)}
                   <span className="font-normal text-muted">
-                    {students.length} 人{data.total > ROSTER_PAGE_SIZE ? '（本页）' : ''}
+                    {students.length} {t('人')}
+                    {t(data.total > ROSTER_PAGE_SIZE ? '（本页）' : '')}
                   </span>
                 </h2>
                 <div className="divide-y divide-line">

@@ -1,3 +1,4 @@
+import { useTranslation } from '@/lib/language';
 import { IconMoonStars, IconSunHigh, IconSunrise } from '@tabler/icons-react';
 import clsx from 'clsx';
 import { mealOptions, type Meal } from 'shared';
@@ -14,10 +15,12 @@ export function MealPicker({
   onChange: (meal: Meal) => void;
   disabled?: boolean;
 }) {
+  const t = useTranslation();
+
   return (
     <div
       role="group"
-      aria-label="餐次"
+      aria-label={t('餐次')}
       className="grid w-full grid-cols-3 gap-1 rounded-xl bg-neutral-100 p-1 sm:w-auto"
     >
       {mealOptions.map(({ value: meal, label }) => {
@@ -35,7 +38,7 @@ export function MealPicker({
             )}
           >
             <Icon size={18} aria-hidden />
-            {label}
+            {t(label)}
           </button>
         );
       })}

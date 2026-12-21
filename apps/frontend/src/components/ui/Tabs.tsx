@@ -1,3 +1,4 @@
+import { useTranslation } from '@/lib/language';
 import clsx from 'clsx';
 import { type KeyboardEvent, type ReactNode } from 'react';
 
@@ -21,6 +22,8 @@ export function Tabs<Value extends string>({
   children,
   busy,
 }: TabsProps<Value>) {
+  const t = useTranslation();
+
   function navigate(event: KeyboardEvent<HTMLButtonElement>, index: number) {
     const last = options.length - 1;
     const next = {
@@ -37,7 +40,7 @@ export function Tabs<Value extends string>({
   }
   return (
     <>
-      <div className="flex gap-6 border-b border-line" role="tablist" aria-label={label}>
+      <div className="flex gap-6 border-b border-line" role="tablist" aria-label={t(label)}>
         {options.map((item, index) => (
           <button
             type="button"
@@ -47,9 +50,9 @@ export function Tabs<Value extends string>({
             aria-controls={panel}
             aria-selected={value === item.value}
             tabIndex={value === item.value ? 0 : -1}
-            aria-label={
-              item.count === undefined ? item.label : item.label + '（' + item.count + '）'
-            }
+            aria-label={t(
+              item.count === undefined ? item.label : item.label + '（' + item.count + '）',
+            )}
             onKeyDown={(event) => navigate(event, index)}
             onClick={() => onChange(item.value)}
             className={clsx(
@@ -59,7 +62,7 @@ export function Tabs<Value extends string>({
                 : 'border-transparent text-muted hover:text-ink',
             )}
           >
-            {item.label}
+            {t(item.label)}
             {item.count !== undefined && (
               <span
                 className={clsx(

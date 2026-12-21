@@ -1,4 +1,5 @@
 'use client';
+import { useTranslation } from '@/lib/language';
 
 import { useEffect } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
@@ -6,10 +7,13 @@ import { useAuthStore } from '@/store/auth';
 import { AppShell } from '@/components/layout/AppShell';
 
 export default function MainLayout({ children }: { children: React.ReactNode }) {
+  const t = useTranslation();
+
   const { ready, restore, user, expiresAt, clear } = useAuthStore();
   const router = useRouter();
   const path = usePathname();
-  const gateRedirect = user?.role === 'SecurityGuard' && path !== '/takeout/gate' && path !== '/campus';
+  const gateRedirect =
+    user?.role === 'SecurityGuard' && path !== '/takeout/gate' && path !== '/campus';
 
   useEffect(() => {
     restore();
@@ -28,7 +32,7 @@ export default function MainLayout({ children }: { children: React.ReactNode }) 
   if (!ready || !user || gateRedirect)
     return (
       <main role="status" className="p-6 text-sm text-muted">
-        正在确认登录身份…
+        {t('正在确认登录身份…')}
       </main>
     );
 

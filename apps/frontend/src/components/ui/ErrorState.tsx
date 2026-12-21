@@ -1,4 +1,5 @@
 'use client';
+import { useTranslation } from '@/lib/language';
 
 import Link from 'next/link';
 import { IconAlertTriangle } from '@tabler/icons-react';
@@ -28,6 +29,8 @@ export function ErrorState({
   action,
   className,
 }: ErrorStateProps) {
+  const t = useTranslation();
+
   return (
     <section
       role="alert"
@@ -37,18 +40,23 @@ export function ErrorState({
       )}
     >
       <IconAlertTriangle aria-hidden="true" size={36} className="mb-4 text-danger" />
-      <h2 className="mb-2 text-lg font-semibold text-ink">{title}</h2>
-      <p className="text-sm text-muted">{description}</p>
-      {requestId && <p className="mt-2 text-xs text-muted">错误代码：{requestId}</p>}
+      <h2 className="mb-2 text-lg font-semibold text-ink">{t(title)}</h2>
+      <p className="text-sm text-muted">{t(description)}</p>
+      {requestId && (
+        <p className="mt-2 text-xs text-muted">
+          {t('错误代码：')}
+          {requestId}
+        </p>
+      )}
       <div className="mt-6 flex flex-wrap justify-center gap-3">
         {action ?? (
           <>
-            {onRetry && <Button onClick={onRetry}>{retryLabel}</Button>}
+            {onRetry && <Button onClick={onRetry}>{t(retryLabel)}</Button>}
             <Link
               href={backHref}
               className="inline-flex min-h-11 items-center justify-center rounded-lg border border-line bg-white px-4 text-sm font-medium text-ink transition-colors hover:bg-neutral-50 "
             >
-              {backLabel}
+              {t(backLabel)}
             </Link>
           </>
         )}

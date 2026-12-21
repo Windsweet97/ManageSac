@@ -1,4 +1,5 @@
 'use client';
+import { useTranslation } from '@/lib/language';
 
 import { useCallback, useState } from 'react';
 import { IconCalendar, IconRefresh } from '@tabler/icons-react';
@@ -31,15 +32,19 @@ function stillListed(action: PickupAction, today: Today | null) {
 }
 
 export default function TakeoutGatePage() {
+  const t = useTranslation();
+
   const role = useAuthStore((state) => state.user?.role);
   return role === 'SecurityGuard' ? (
     <Gate />
   ) : (
-    <ForbiddenState description="此页面仅供门岗保安使用。" />
+    <ForbiddenState description={t('此页面仅供门岗保安使用。')} />
   );
 }
 
 function Gate() {
+  const t = useTranslation();
+
   const [tab, setTab] = useState<Tab>('pending');
   const [query, setQuery] = useState('');
   const clearQuery = useCallback(() => setQuery(''), []);
@@ -99,19 +104,19 @@ function Gate() {
   if (forbidden || error?.status === 403)
     return (
       <ForbiddenState
-        description="当前账号无门岗访问权限。"
+        description={t('当前账号无门岗访问权限。')}
         backHref="/login"
-        backLabel="返回登录"
+        backLabel={t('返回登录')}
       />
     );
 
   return (
     <div className="space-y-4">
       <header className="page-heading">
-        <h1>外卖领取</h1>
+        <h1>{t('外卖领取')}</h1>
         <Button variant="secondary" disabled={busy || loading} onClick={() => void refresh()}>
           <IconRefresh size={16} aria-hidden className={loading ? 'animate-spin' : ''} />
-          {loading ? '刷新中…' : '刷新核对'}
+          {t(loading ? '刷新中…' : '刷新核对')}
         </Button>
       </header>
       <div className="page-heading">
@@ -134,8 +139,8 @@ function Gate() {
               <span className="hidden lg:inline">· {today.timeZone}</span>
             </span>
             {checkedAt && (
-              <time dateTime={checkedAt.toISOString()} title={today.timeZone}>
-                上次核对{' '}
+              <time dateTime={checkedAt.toISOString()} title={t(today.timeZone)}>
+                {t('上次核对')}{' '}
                 {checkedAt.toLocaleTimeString('en-GB', {
                   timeZone: today.timeZone,
                   hourCycle: 'h23',
@@ -147,8 +152,8 @@ function Gate() {
       </div>
       {error && (
         <p role="alert" className="notice bg-danger-light text-danger">
-          {error.message}
-          {error.requestId && '（错误代码：' + error.requestId + '）'}
+          {t(error.message)}
+          {t(error.requestId && '（错误代码：' + error.requestId + '）')}
         </p>
       )}
       {feedback && (
@@ -160,7 +165,7 @@ function Gate() {
               : 'notice bg-neutral-100 text-ink'
           }
         >
-          <p>{feedback}</p>
+          <p>{t(feedback)}</p>
           {unknown && (
             <Button
               variant="secondary"
@@ -170,13 +175,13 @@ function Gate() {
                 setFeedback('已核对最新名单，可继续操作。');
               }}
             >
-              已核对，恢复操作
+              {t('已核对，恢复操作')}
             </Button>
           )}
         </div>
       )}
       <Tabs<Tab>
-        label="领取状态"
+        label={t('领取状态')}
         panel="gate-list"
         value={tab}
         busy={loading}
@@ -187,14 +192,14 @@ function Gate() {
         ]}
       >
         <div className="mb-4 max-w-md">
-          <Search label="搜索学生姓名" value={query} onChange={setQuery} />
+          <Search label={t('搜索学生姓名')} value={query} onChange={setQuery} />
         </div>
         {loading && !today ? (
-          <SkeletonLoader label="正在加载门岗名单" variant="card" count={3} />
+          <SkeletonLoader label={t('正在加载门岗名单')} variant="card" count={3} />
         ) : !today ? (
           <EmptyState
-            title="名单暂不可用"
-            description="请检查连接后刷新核对，当前无法确认或撤销领取。"
+            title={t('名单暂不可用')}
+            description={t('请检查连接后刷新核对，当前无法确认或撤销领取。')}
           />
         ) : (
           <GateList

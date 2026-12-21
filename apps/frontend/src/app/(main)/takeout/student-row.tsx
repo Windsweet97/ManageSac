@@ -1,3 +1,4 @@
+import { demoName, useTranslation } from '@/lib/language';
 import { memo, useState } from 'react';
 import { IconChevronDown, IconPlus } from '@tabler/icons-react';
 import clsx from 'clsx';
@@ -31,6 +32,8 @@ function Rule({
   name?: string;
   disabled?: boolean;
 }) {
+  const t = useTranslation();
+
   const status = statusOf(rule, date);
   const summary = ruleSummary(rule);
   return (
@@ -43,36 +46,46 @@ function Rule({
               status === '有效' ? 'bg-success-light text-success' : 'bg-neutral-100 text-muted',
             )}
           >
-            {status}
+            {t(status)}
           </span>
           <span className="align-middle [text-wrap:pretty]">
             {summary.split(/(\d{4}-\d{2}-\d{2})/).map((part, i) =>
               i % 2 ? (
                 <time key={i} className="whitespace-nowrap">
-                  {part}
+                  {t(part)}
                 </time>
               ) : (
-                part
+                t(part)
               ),
             )}
           </span>
         </div>
-        {rule.type === 'WEEKLY' && <p className="text-xs text-muted">{rule.startDate} 起</p>}
-        {rule.note && <p className="whitespace-pre-wrap text-muted">备注：{rule.note}</p>}
+        {rule.type === 'WEEKLY' && (
+          <p className="text-xs text-muted">
+            {rule.startDate} {t('起')}
+          </p>
+        )}
+        {rule.note && (
+          <p className="whitespace-pre-wrap text-muted">
+            {t('备注：')}
+            {rule.note}
+          </p>
+        )}
         <p className="text-xs leading-5 text-muted">
-          创建人：{rule.createdByName || '未记录'}
-          {rule.status === 'REVOKED' && ' · 撤销人：' + (rule.revokedByName || '未记录')}
+          {t('创建人：')}
+          {t(rule.createdByName || '未记录')}
+          {t(rule.status === 'REVOKED' && ' · 撤销人：' + (rule.revokedByName || '未记录'))}
         </p>
       </div>
       {onRevoke && (
         <Button
           variant="destructive"
           size="sm"
-          aria-label={'撤销' + name + '的' + summary}
+          aria-label={t('撤销' + name + '的' + summary)}
           disabled={disabled}
           onClick={onRevoke}
         >
-          撤销
+          {t('撤销')}
         </Button>
       )}
     </li>
@@ -80,6 +93,8 @@ function Rule({
 }
 
 function History({ student, date }: { student: RosterStudent; date: string }) {
+  const t = useTranslation();
+
   const [open, setOpen] = useState(false);
   const path =
     '/takeout/permissions?status=REVOKED&studentId=' + encodeURIComponent(student.studentId);
@@ -92,21 +107,22 @@ function History({ student, date }: { student: RosterStudent; date: string }) {
         aria-expanded={open}
         className="inline-flex min-h-11 items-center gap-1 text-xs text-muted hover:text-primary md:min-h-8"
       >
-        已撤销规则（{student.revokedCount}）
+        {t('已撤销规则（')}
+        {student.revokedCount}）
         <IconChevronDown size={14} className={open ? 'rotate-180' : ''} aria-hidden />
       </button>
       {open && (
         <div className="text-sm">
           {loading && (
             <p role="status" className="text-muted">
-              正在读取历史…
+              {t('正在读取历史…')}
             </p>
           )}
           {error && (
             <p role="alert" className="text-danger">
-              {error.status === 403 ? '无权读取该学生的历史。' : error.message}
+              {t(error.status === 403 ? '无权读取该学生的历史。' : error.message)}
               <Button variant="link" size="sm" onClick={reload}>
-                重试
+                {t('重试')}
               </Button>
             </p>
           )}
@@ -140,6 +156,8 @@ export const StudentRow = memo(function StudentRow({
   onSelect,
   onOpen,
 }: RowProps) {
+  const t = useTranslation();
+
   const { studentName, manageable, permissions } = student;
   const [expanded, setExpanded] = useState(false);
   const more = student.activeCount - permissions.length;
@@ -149,7 +167,7 @@ export const StudentRow = memo(function StudentRow({
   const visible = detail.data ?? permissions;
   return (
     <article
-      aria-label={studentName}
+      aria-label={demoName(studentName, t)}
       className={clsx(
         'grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 px-4 py-3 sm:px-6 lg:grid-cols-[minmax(184px,1fr)_minmax(0,2fr)_auto]',
         selected ? 'bg-primary-light/50' : 'hover:bg-neutral-50/60',
@@ -162,13 +180,13 @@ export const StudentRow = memo(function StudentRow({
               type="checkbox"
               checked={selected}
               disabled={locked}
-              aria-label={'选择' + studentName}
+              aria-label={t('选择' + studentName)}
               onChange={(event) => onSelect(student, event.target.checked)}
             />
           </label>
         )}
-        <TakeoutAvatar name={studentName} />
-        <h3 className="min-w-0 break-words text-sm font-medium">{studentName}</h3>
+        <TakeoutAvatar name={demoName(studentName, t)} />
+        <h3 className="min-w-0 break-words text-sm font-medium">{demoName(studentName, t)}</h3>
       </div>
       <div className="col-span-2 row-start-2 min-w-0 lg:col-span-1 lg:col-start-2 lg:row-start-1">
         {visible.length ? (
@@ -178,25 +196,25 @@ export const StudentRow = memo(function StudentRow({
                 key={rule.id}
                 rule={rule}
                 date={date}
-                name={studentName}
+                name={demoName(studentName, t)}
                 disabled={locked}
                 onRevoke={manageable ? () => onOpen({ kind: 'revoke', student, rule }) : undefined}
               />
             ))}
           </ul>
         ) : (
-          <p className="text-sm text-muted">暂无有效规则</p>
+          <p className="text-sm text-muted">{t('暂无有效规则')}</p>
         )}
         {detail.loading && (
           <p role="status" className="py-2 text-sm text-muted">
-            正在读取全部规则…
+            {t('正在读取全部规则…')}
           </p>
         )}
         {detail.error && (
           <p role="alert" className="text-sm text-danger">
-            {detail.error.status === 403 ? '无权读取该学生的规则。' : detail.error.message}
+            {t(detail.error.status === 403 ? '无权读取该学生的规则。' : detail.error.message)}
             <Button variant="link" size="sm" onClick={detail.reload}>
-              重试
+              {t('重试')}
             </Button>
           </p>
         )}
@@ -207,7 +225,7 @@ export const StudentRow = memo(function StudentRow({
             className="text-link min-h-11 text-sm"
             onClick={() => setExpanded(!expanded)}
           >
-            {expanded ? '收起规则' : '再看 ' + more + ' 条规则'}
+            {t(expanded ? '收起规则' : '再看 ' + more + ' 条规则')}
           </button>
         )}
         {!!student.revokedCount && <History student={student} date={date} />}
@@ -218,11 +236,11 @@ export const StudentRow = memo(function StudentRow({
           size="sm"
           disabled={locked}
           className="col-start-2 row-start-1 lg:col-start-3"
-          aria-label={'为' + studentName + '设置外卖权限'}
+          aria-label={t('为' + studentName + '设置外卖权限')}
           onClick={() => onOpen({ kind: 'create', students: [student] })}
         >
           <IconPlus size={16} aria-hidden />
-          设置
+          {t('设置')}
         </Button>
       )}
     </article>

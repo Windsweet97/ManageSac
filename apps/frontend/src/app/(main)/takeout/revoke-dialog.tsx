@@ -1,3 +1,4 @@
+import { demoName, useTranslation } from '@/lib/language';
 import { useState } from 'react';
 import type { Permission, StudentIdentity } from 'shared';
 import { Button } from '@/components/ui/Button';
@@ -19,6 +20,8 @@ export function RevokeDialog({
   onUnknown,
   onForbidden,
 }: RevokeProps) {
+  const t = useTranslation();
+
   const { submit, busy } = useCommand();
   const [error, setError] = useState('');
   async function revoke() {
@@ -31,25 +34,25 @@ export function RevokeDialog({
     setError(result.error.message);
   }
   return (
-    <Dialog title="撤销外卖规则" busy={busy} onClose={onClose}>
+    <Dialog title={t('撤销外卖规则')} busy={busy} onClose={onClose}>
       <div className="space-y-4 p-6 text-sm leading-6">
         <p>
-          确定撤销 <strong>{student.studentName}</strong> 的这条规则吗？
+          {t('确定撤销')} <strong>{demoName(student.studentName, t)}</strong> {t('的这条规则吗？')}
         </p>
-        <p className="rounded-lg bg-neutral-100 p-4">{ruleSummary(rule)}</p>
-        <p className="text-muted">撤销后不再按此规则放行，已确认的领取记录会保留。</p>
+        <p className="rounded-lg bg-neutral-100 p-4">{t(ruleSummary(rule))}</p>
+        <p className="text-muted">{t('撤销后不再按此规则放行，已确认的领取记录会保留。')}</p>
         {error && (
           <p role="alert" className="break-words text-danger">
-            {error}
+            {t(error)}
           </p>
         )}
       </div>
       <DialogFooter>
         <Button variant="secondary" disabled={busy} onClick={onClose}>
-          取消
+          {t('取消')}
         </Button>
         <Button variant="danger" loading={busy} onClick={revoke}>
-          确认撤销
+          {t('确认撤销')}
         </Button>
       </DialogFooter>
     </Dialog>

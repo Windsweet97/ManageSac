@@ -1,4 +1,5 @@
 'use client';
+import { demoName, useTranslation } from '@/lib/language';
 
 import Link from 'next/link';
 import {
@@ -20,6 +21,8 @@ import { SkeletonLoader } from '@/components/ui/SkeletonLoader';
 import { mealIcons, mealLabel } from '../takeout/meal-picker';
 
 function MealOverview({ overview }: { overview: Overview }) {
+  const t = useTranslation();
+
   return (
     <ul className="divide-y divide-line">
       {overview.meals.map(({ meal, pending, confirmed }) => {
@@ -34,10 +37,10 @@ function MealOverview({ overview }: { overview: Overview }) {
             >
               <span className="flex items-center gap-2 font-medium">
                 <Icon size={20} className="text-muted" aria-hidden />
-                {mealLabel(meal)}
+                {t(mealLabel(meal))}
                 {overview.currentMeal === meal && (
                   <span className="rounded-md bg-primary-light px-2 py-1 text-xs text-primary-dark">
-                    当前
+                    {t('当前')}
                   </span>
                 )}
               </span>
@@ -54,14 +57,14 @@ function MealOverview({ overview }: { overview: Overview }) {
               </span>
               <span className="col-span-2 flex gap-6 text-sm text-muted lg:col-span-1">
                 <span className="min-w-20">
-                  待领取 <strong className="ml-1 font-semibold text-ink">{pending}</strong>
+                  {t('待领取')} <strong className="ml-1 font-semibold text-ink">{pending}</strong>
                 </span>
                 <span className="min-w-20">
-                  已领取 <strong className="ml-1 font-semibold text-ink">{confirmed}</strong>
+                  {t('已领取')} <strong className="ml-1 font-semibold text-ink">{confirmed}</strong>
                 </span>
               </span>
               <span className="col-start-2 row-start-1 inline-flex items-center gap-1 text-sm text-muted group-hover:text-primary lg:col-auto lg:row-auto">
-                查看名单 <IconChevronRight size={16} aria-hidden />
+                {t('查看名单')} <IconChevronRight size={16} aria-hidden />
               </span>
             </Link>
           </li>
@@ -72,20 +75,22 @@ function MealOverview({ overview }: { overview: Overview }) {
 }
 
 export default function WorkspacePage() {
+  const t = useTranslation();
+
   const user = useAuthStore((state) => state.user);
   const canRead = !!user && canViewTakeout(user);
   const { data, error, loading, reload } = useRead<Overview>(canRead ? '/takeout/overview' : null);
   if (!user) return null;
-  if (error?.status === 403) return <ForbiddenState backHref="/login" backLabel="切换身份" />;
+  if (error?.status === 403) return <ForbiddenState backHref="/login" backLabel={t('切换身份')} />;
   const Icon = identities[user.role].icon;
 
   return (
     <div className="space-y-6">
       <header className="page-heading">
         <div>
-          <h1>工作台</h1>
+          <h1>{t('工作台')}</h1>
           <p className="mt-2 text-sm text-muted">
-            {user.fullName} · {roleLabels[user.role]}
+            {demoName(user.fullName ?? '', t)} · {t(roleLabels[user.role])}
           </p>
         </div>
         {canRead && (
@@ -94,7 +99,7 @@ export default function WorkspacePage() {
             className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-primary px-4 text-sm font-medium text-white hover:bg-primary-dark"
           >
             <IconUsersGroup size={18} aria-hidden />{' '}
-            {user.isHomeroomTeacher ? '管理学生规则' : '查看学生规则'}
+            {t(user.isHomeroomTeacher ? '管理学生规则' : '查看学生规则')}
           </Link>
         )}
       </header>
@@ -103,31 +108,33 @@ export default function WorkspacePage() {
           <div className="page-heading mb-2 border-b border-line pb-4">
             <div>
               <h2 id="overview-title" className="text-lg">
-                今日外卖领取
+                {t('今日外卖领取')}
               </h2>
               <p className="mt-2 flex flex-wrap items-center gap-2 text-sm text-muted">
                 <IconCalendar size={16} aria-hidden />
-                {data?.date ?? '读取学校日期…'}
+                {t(data?.date ?? '读取学校日期…')}
                 <span aria-hidden>·</span>
-                {user.role === 'Teacher'
-                  ? '所带班级'
-                  : user.role === 'Coordinator'
-                    ? '授权年级'
-                    : '全校'}
+                {t(
+                  user.role === 'Teacher'
+                    ? '所带班级'
+                    : user.role === 'Coordinator'
+                      ? '授权年级'
+                      : '全校',
+                )}
               </p>
             </div>
             <Button variant="secondary" disabled={loading} onClick={reload}>
               <IconRefresh size={16} aria-hidden />
-              刷新
+              {t('刷新')}
             </Button>
           </div>
           {loading && <SkeletonLoader count={3} variant="card" />}
           {error && (
             <ErrorState
-              description={error.message}
+              description={t(error.message)}
               requestId={error.requestId}
               onRetry={reload}
-              action={<Button onClick={reload}>重新加载</Button>}
+              action={<Button onClick={reload}>{t('重新加载')}</Button>}
             />
           )}
           {data && <MealOverview overview={data} />}
@@ -135,12 +142,15 @@ export default function WorkspacePage() {
       ) : (
         <section className="panel flex flex-col items-start gap-4 p-6">
           <Icon size={28} className="text-muted" aria-hidden />
-          <h2>当前身份暂无可用模块</h2>
+          <h2>{t('校園工作台')}</h2>
           <p className="max-w-md text-sm leading-6 text-muted">
-            可切换到教师账号设置外卖规则，或用门岗账号确认领取。
+            {t('開啟校園服務，查看此帳號可用的功能。')}
           </p>
-          <Link href="/login" className="text-link inline-flex min-h-11 items-center gap-2 text-sm">
-            选择其他身份 <IconArrowRight size={16} aria-hidden />
+          <Link
+            href="/campus"
+            className="text-link inline-flex min-h-11 items-center gap-2 text-sm"
+          >
+            {t('開啟校園服務')} <IconArrowRight size={16} aria-hidden />
           </Link>
         </section>
       )}

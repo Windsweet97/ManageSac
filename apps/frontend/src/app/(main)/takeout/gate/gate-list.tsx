@@ -1,3 +1,4 @@
+import { demoName, useTranslation } from '@/lib/language';
 import { memo, useMemo, useState } from 'react';
 import { IconArrowBackUp, IconCircleCheck } from '@tabler/icons-react';
 import { schoolTime, type Today } from 'shared';
@@ -26,8 +27,13 @@ export const GateList = memo(function GateList({
   onSelect,
   onClear,
 }: Props) {
+  const t = useTranslation();
+
   const [requested, setPage] = useState(1);
-  const term = query.trim().toLowerCase();
+  const term = query
+    .trim()
+    .toLowerCase()
+    .replace(/^demo student(?= |$)/, '示例学生');
   const pending = tab === 'pending';
   const rows = today[tab];
   const filtered = useMemo(
@@ -38,13 +44,13 @@ export const GateList = memo(function GateList({
   if (!filtered.length)
     return (
       <EmptyState
-        title={
-          term ? '没有匹配的学生' : pending ? '当前餐次暂无待领取学生' : '当前餐次暂无已领取记录'
-        }
+        title={t(
+          term ? '没有匹配的学生' : pending ? '当前餐次暂无待领取学生' : '当前餐次暂无已领取记录',
+        )}
         action={
           term && (
             <Button variant="secondary" onClick={onClear}>
-              清除搜索
+              {t('清除搜索')}
             </Button>
           )
         }
@@ -54,14 +60,18 @@ export const GateList = memo(function GateList({
     <>
       <div className="grid gap-2 sm:grid-cols-2 sm:gap-4 xl:grid-cols-3">
         {filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE).map((student) => (
-          <article key={student.studentId} aria-label={student.studentName} className="panel">
+          <article
+            key={student.studentId}
+            aria-label={demoName(student.studentName, t)}
+            className="panel"
+          >
             <button
               type="button"
-              aria-label={
+              aria-label={t(
                 pending
                   ? '确认' + student.studentName + '领取'
-                  : '撤销' + student.studentName + '确认'
-              }
+                  : '撤销' + student.studentName + '确认',
+              )}
               aria-haspopup="dialog"
               disabled={disabled || (!pending && !student.pickupId)}
               onClick={() =>
@@ -76,13 +86,13 @@ export const GateList = memo(function GateList({
               className="group flex h-full w-full items-center justify-between gap-4 rounded-2xl p-4 text-left sm:flex-col sm:items-start enabled:hover:bg-neutral-50 disabled:opacity-60 sm:p-5"
             >
               <span className="flex w-full min-w-0 items-center gap-3 sm:gap-4">
-                <TakeoutAvatar name={student.studentName} large />
+                <TakeoutAvatar name={demoName(student.studentName, t)} large />
                 <span className="min-w-0 flex-1 break-words">
                   <span className="block text-base font-semibold sm:text-lg">
-                    {student.studentName}
+                    {demoName(student.studentName, t)}
                   </span>
                   <span className="mt-1 block text-sm text-muted">
-                    {student.homeroomClassName || '未分班'}
+                    {t(student.homeroomClassName || '未分班')}
                   </span>
                 </span>
               </span>
@@ -90,17 +100,17 @@ export const GateList = memo(function GateList({
                 {pending ? (
                   <span className="inline-flex items-center gap-2 font-medium text-primary">
                     <IconCircleCheck size={18} aria-hidden />
-                    确认领取
+                    {t('确认领取')}
                   </span>
                 ) : (
                   <>
                     <span className="text-success">
                       {student.confirmedAt && schoolTime(student.confirmedAt, today.timeZone)}{' '}
-                      已领取
+                      {t('已领取')}
                     </span>
                     <span className="inline-flex items-center gap-1 text-muted group-hover:text-danger">
                       <IconArrowBackUp size={16} aria-hidden />
-                      撤销
+                      {t('撤销')}
                     </span>
                   </>
                 )}

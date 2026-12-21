@@ -1,4 +1,6 @@
 'use client';
+import { demoName, useTranslation } from '@/lib/language';
+
 import { useEffect, useState, FormEvent } from 'react';
 import { api } from '@/lib/api';
 import { roleLabels, RoleCode } from 'shared';
@@ -49,14 +51,18 @@ const labels: Record<string, string> = {
   待複習: '再次練習',
 };
 function Field({ name, type }: { name: string; type: string }) {
+  const t = useTranslation();
+
   const attrs = { className: input, name, required: true };
   return (
     <label className="min-w-0 text-sm text-gray-600">
-      {name}
+      {t(name)}
       {type.includes('|') ? (
         <select {...attrs}>
           {type.split('|').map((x) => (
-            <option key={x}>{x}</option>
+            <option key={x} value={x}>
+              {t(x)}
+            </option>
           ))}
         </select>
       ) : type === 'textarea' ? (
@@ -73,7 +79,9 @@ function Field({ name, type }: { name: string; type: string }) {
     </label>
   );
 }
-export default function WorkspacePage() {
+export default function CampusPage() {
+  const t = useTranslation();
+
   const role = useAuthStore((s) => s.user?.role);
   const [view, setView] = useState<Overview>();
   const [tab, setTab] = useState('');
@@ -105,7 +113,8 @@ export default function WorkspacePage() {
     }
   }
   useEffect(() => {
-    void reload();
+    const timer = setTimeout(() => void reload(), 0);
+    return () => clearTimeout(timer);
   }, []);
   useEffect(() => {
     if (!screen) return;
@@ -116,12 +125,15 @@ export default function WorkspacePage() {
   if (!view || !mod)
     return (
       <div role="status">
-        {error || '正在載入校園工作台…'}
-        {error && <button onClick={() => reload()}>重試</button>}
+        {t(error || '正在載入校園工作台…')}
+        {error && <button onClick={() => reload()}>{t('重試')}</button>}
       </div>
     );
   const names = new Map(
-    view.students.map((s) => [s.id, s.fullName + ' · ' + (s.studentProfile?.studentNumber || '')]),
+    view.students.map((s) => [
+      s.id,
+      demoName(s.fullName, t) + ' · ' + (s.studentProfile?.studentNumber || ''),
+    ]),
   );
   const rows = view.rows.filter(
     (r) =>
@@ -130,7 +142,7 @@ export default function WorkspacePage() {
         (r.data.開始?.slice(0, 10) <= day && r.data.結束?.slice(0, 10) >= day) ||
         r.data.日期 === day) &&
       (!todo || r.actions.length) &&
-      [names.get(r.studentId || ''), r.state, ...Object.values(r.data)]
+      [names.get(r.studentId || ''), r.state, t(r.state), ...Object.values(r.data)]
         .join(' ')
         .toLowerCase()
         .includes(query.trim().toLowerCase()),
@@ -164,12 +176,14 @@ export default function WorkspacePage() {
     return (
       <div className="fixed inset-0 z-50 overflow-auto bg-slate-950 p-10 text-white">
         <button className="float-right" onClick={() => setScreen('')}>
-          退出展示
+          {t('退出展示')}
         </button>
-        <h1 className="mb-12 text-xl text-blue-300">{screen} · 校園公告</h1>
-        {error ||
+        <h1 className="mb-12 text-xl text-blue-300">
+          {t(screen)} {t('· 校園公告')}
+        </h1>
+        {t(error) ||
           (!live.length
-            ? '目前沒有公告'
+            ? t('目前沒有公告')
             : live.map((r) => (
                 <section key={r.id} className="mb-10 break-words">
                   <h2 className="mb-4 text-5xl">{r.data.標題}</h2>
@@ -186,7 +200,7 @@ export default function WorkspacePage() {
   }
   return (
     <div className="mx-auto max-w-5xl space-y-5">
-      <nav aria-label="校園服務" className="flex flex-wrap gap-x-4 gap-y-1 border-b">
+      <nav aria-label={t('校園服務')} className="flex flex-wrap gap-x-4 gap-y-1 border-b">
         {view.modules.map((m) => (
           <button
             key={m.kind}
@@ -206,41 +220,45 @@ export default function WorkspacePage() {
               setError('');
             }}
           >
-            {m.name}
+            {t(m.name)}
           </button>
         ))}
       </nav>
       <div className="flex flex-wrap items-center gap-3">
         <div className="mr-auto">
-          <h1 className="text-2xl font-semibold">{mod.name}</h1>
-          <p className="mt-1 text-xs text-gray-500">學校時區 · {view.zone}</p>
+          <h1 className="text-2xl font-semibold">{t(mod.name)}</h1>
+          <p className="mt-1 text-xs text-gray-500">
+            {t('學校時區 ·')} {view.zone}
+          </p>
         </div>
         <button className="text-sm text-primary" disabled={busy} onClick={() => reload()}>
-          重新整理
+          {t('重新整理')}
         </button>
         {mod.write && (
           <button className={button} onClick={() => setOpen(!open)}>
-            {open ? '收起' : mod.kind === 'leave' ? '申請請假' : '新增紀錄'}
+            {t(open ? '收起' : mod.kind === 'leave' ? '申請請假' : '新增紀錄')}
           </button>
         )}
       </div>
       {mod.kind === 'leave' && (
         <p className="rounded-md bg-blue-50 p-3 text-sm text-primary-dark">
-          {role === 'SecurityGuard'
-            ? '請核對學生證。僅顯示有效放行及待返校紀錄。'
-            : '家長確認 → 班主任審批 → 行政批准 → 門衛核驗離校與返校'}
+          {t(
+            role === 'SecurityGuard'
+              ? '請核對學生證。僅顯示有效放行及待返校紀錄。'
+              : '家長確認 → 班主任審批 → 行政批准 → 門衛核驗離校與返校',
+          )}
         </p>
       )}
       {error && (
         <div role="alert" className="sticky top-16 z-10 rounded bg-red-50 p-3 text-red-800">
-          {error}
+          {t(error)}
         </div>
       )}
       {mod.kind === 'notice' && (
         <div className="flex gap-4">
           {['LED', '午間廣播'].map((channel) => (
             <button className="text-primary" key={channel} onClick={() => setScreen(channel)}>
-              {channel} 展示
+              {t(channel)} {t('展示')}
             </button>
           ))}
         </div>
@@ -248,12 +266,12 @@ export default function WorkspacePage() {
       {mod.kind === 'ledger' &&
         Array.from(balances).map(([id, v]) => (
           <p key={id}>
-            {names.get(id)} · 帳面餘額 {(v / 100).toFixed(2)}
+            {names.get(id)} {t('· 帳面餘額')} {(v / 100).toFixed(2)}
           </p>
         ))}
       {['schedule', 'attendance'].includes(mod.kind) && (
         <label className="block text-sm">
-          按日期篩選{' '}
+          {t('按日期篩選')}{' '}
           <input
             type="date"
             className="rounded border p-2"
@@ -270,7 +288,7 @@ export default function WorkspacePage() {
         >
           {!mod.global && (
             <label className="text-sm text-gray-600">
-              學生
+              {t('學生')}
               <select required name="studentId" className={input}>
                 {Array.from(names).map(([id, n]) => (
                   <option key={id} value={id}>
@@ -285,28 +303,30 @@ export default function WorkspacePage() {
           ))}
           <div className="self-end">
             <button className={button} disabled={busy || (!mod.global && !names.size)}>
-              送出
+              {t('送出')}
             </button>
           </div>
         </form>
       )}
       <div className="flex flex-wrap items-center gap-4 text-sm">
         <input
-          aria-label="搜尋"
-          placeholder="搜尋姓名、學號或內容"
+          aria-label={t('搜尋')}
+          placeholder={t('搜尋姓名、學號或內容')}
           className="min-w-0 flex-1 rounded-md border p-2"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
         <label>
           <input type="checkbox" checked={todo} onChange={(e) => setTodo(e.target.checked)} />{' '}
-          可操作
+          {t('可操作')}
         </label>
-        <span>{rows.length} 筆</span>
+        <span>
+          {rows.length} {t('筆')}
+        </span>
       </div>
       {!rows.length && (
         <p className="rounded-lg border bg-white py-12 text-center text-gray-500">
-          目前沒有符合條件的紀錄
+          {t('目前沒有符合條件的紀錄')}
         </p>
       )}
       {rows.map((r) => (
@@ -318,18 +338,23 @@ export default function WorkspacePage() {
             <h2 className="font-semibold">
               {r.studentId ? names.get(r.studentId) : r.data.標題 || r.data.主題}
             </h2>
-            <span className="rounded bg-blue-50 px-2 py-1 text-primary">{r.state}</span>
+            <span className="rounded bg-blue-50 px-2 py-1 text-primary">{t(r.state)}</span>
           </header>
           <dl className="grid gap-3 sm:grid-cols-2">
             {Object.entries(r.data).map(([k, v]) => (
               <div key={k} className="min-w-0">
-                <dt className="text-xs text-gray-500">{k}</dt>
+                <dt className="text-xs text-gray-500">{t(k)}</dt>
                 <dd className="whitespace-pre-wrap break-words">
                   {r.kind === 'study' && k !== '單字' ? (
                     <details>
-                      <summary>查看{k}</summary>
+                      <summary>
+                        {t('查看')}
+                        {t(k)}
+                      </summary>
                       {v}
                     </details>
+                  ) : mod.fields[k]?.includes('|') ? (
+                    t(v)
                   ) : (
                     v.replace(/^(\d{4}-\d\d-\d\d)T/, '$1 ')
                   )}
@@ -340,12 +365,12 @@ export default function WorkspacePage() {
           {!!r.history.length && (
             <details open={r.history.some((h) => h.note)}>
               <summary className="cursor-pointer text-gray-500">
-                處理紀錄 · {r.history.length}
+                {t('處理紀錄 ·')} {r.history.length}
               </summary>
               {r.history.map((h, i) => (
                 <p className="mt-2 whitespace-pre-wrap break-words" key={i}>
-                  {new Date(h.at).toLocaleString('zh-TW', { timeZone: view.zone })} ·{' '}
-                  {roleLabels[h.role]} · {h.state} {h.note}
+                  {new Date(h.at).toLocaleString(t('zh-TW'), { timeZone: view.zone })} ·{' '}
+                  {t(roleLabels[h.role])} · {t(h.state)} {h.note}
                 </p>
               ))}
             </details>
@@ -359,10 +384,10 @@ export default function WorkspacePage() {
                 if (
                   !state ||
                   !window.confirm(
-                    (names.get(r.studentId || '') || mod.name) +
-                      ' · 確認' +
-                      (labels[state] || state) +
-                      '？',
+                    (names.get(r.studentId || '') || t(mod.name)) +
+                      t(' · 確認') +
+                      t(labels[state] || state) +
+                      t('？'),
                   )
                 )
                   return;
@@ -376,10 +401,10 @@ export default function WorkspacePage() {
               {role !== 'SecurityGuard' && (
                 <textarea
                   className={input}
-                  aria-label="處理內容"
+                  aria-label={t('處理內容')}
                   name="note"
                   maxLength={2000}
-                  placeholder="填寫意見、回覆、答案或憑證編號。拒絕時請填寫原因。"
+                  placeholder={t('填寫意見、回覆、答案或憑證編號。拒絕時請填寫原因。')}
                 />
               )}
               {r.actions.map((s) => (
@@ -393,7 +418,7 @@ export default function WorkspacePage() {
                   }
                   value={s}
                 >
-                  {labels[s] || s}
+                  {t(labels[s] || s)}
                 </button>
               ))}
             </form>

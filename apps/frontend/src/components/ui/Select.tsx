@@ -1,3 +1,4 @@
+import { useTranslation } from '@/lib/language';
 import { type SelectHTMLAttributes, forwardRef, useId } from 'react';
 import { IconChevronDown } from '@tabler/icons-react';
 import clsx from 'clsx';
@@ -17,13 +18,15 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
   { label, error, options, placeholder, className, id, ...props },
   ref,
 ) {
+  const t = useTranslation();
+
   const generatedId = useId();
   const selectId = id ?? generatedId;
   return (
     <div className="flex min-w-0 flex-col gap-2">
       {label && (
         <label htmlFor={selectId} className="text-sm font-medium">
-          {label}
+          {t(label)}
         </label>
       )}
       <div className="relative">
@@ -35,10 +38,10 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
           aria-describedby={error ? selectId + '-error' : undefined}
           {...props}
         >
-          {placeholder && <option value="">{placeholder}</option>}
+          {placeholder && <option value="">{t(placeholder)}</option>}
           {options.map(({ label, value }) => (
             <option key={value} value={value}>
-              {label}
+              {t(label)}
             </option>
           ))}
         </select>
@@ -50,7 +53,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
       </div>
       {error && (
         <p id={selectId + '-error'} role="alert" className="text-sm text-danger">
-          {error}
+          {t(error)}
         </p>
       )}
     </div>
