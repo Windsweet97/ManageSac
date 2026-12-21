@@ -7,10 +7,17 @@
     "dev": "node --env-file=.env.example node_modules/turbo/bin/turbo run dev",
     "build": "turbo run build",
     "typecheck": "turbo run typecheck && tsc -p prisma/tsconfig.json",
-    "lint": "turbo run lint && eslint \"prisma/**/*.ts\"",
+    "lint": "turbo run lint && eslint \"prisma/**/*.ts\" \"scripts/**/*.mjs\" eslint.config.mjs --max-warnings=0",
     "test": "turbo run test",
-    "seed": "node --env-file=.env.example node_modules/ts-node/dist/bin.js -P prisma/tsconfig.json prisma/seed.ts",
-    "prisma:generate": "prisma generate --schema prisma/schema.prisma"
+    "seed": "node --env-file=.env.example node_modules/ts-node/dist/bin.js --transpile-only -P prisma/tsconfig.json prisma/seed.ts",
+    "prisma:generate": "prisma generate --schema prisma/schema.prisma",
+    "test:e2e": "node --env-file=.env.example scripts/e2e.mjs",
+    "bench": "turbo run build --filter=backend && node --env-file=.env.example scripts/benchmark.mjs",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "check": "pnpm format:check && pnpm typecheck && pnpm lint && pnpm test",
+    "test:coverage": "pnpm --filter backend test:coverage && pnpm --filter frontend test:coverage",
+    "assets": "turbo run build --filter=frontend && node scripts/assets.mjs"
   },
   "packageManager": "pnpm@9.15.4",
   "engines": {
@@ -18,15 +25,17 @@
     "pnpm": ">=9 <10"
   },
   "devDependencies": {
+    "@eslint/js": "9.39.5",
     "@prisma/client": "5.22.0",
+    "@types/node": "20.19.41",
     "@typescript-eslint/eslint-plugin": "8.60.1",
     "@typescript-eslint/parser": "8.60.1",
-    "eslint": "8.57.1",
+    "eslint": "9.39.5",
+    "globals": "16.5.0",
     "prettier": "3.8.3",
     "prisma": "5.22.0",
+    "ts-node": "10.9.2",
     "turbo": "2.9.16",
-    "typescript": "5.9.3",
-    "@types/node": "20.19.41",
-    "ts-node": "10.9.2"
+    "typescript": "5.9.3"
   }
 }

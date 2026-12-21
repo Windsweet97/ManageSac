@@ -10,7 +10,9 @@ import {
 import { Transform } from 'class-transformer';
 import { JwtService } from '@nestjs/jwt';
 import { IsEnum, IsOptional, IsUUID } from 'class-validator';
-import { databaseRoles, demoUsers, JwtPayload, RoleCode } from 'shared';
+import { databaseRoles, demoUsers, JwtPayload, type LoginResult, RoleCode } from 'shared';
+import { authFields, canAssumeRole, roleCodes } from './identity';
+import { CURRENT_HOMEROOM } from '../common/utils/homeroom-scope';
 import { Public } from '../common/decorators/public.decorator';
 import { PrismaService } from '../prisma/prisma.service';
 
@@ -34,7 +36,7 @@ export class AuthController {
   @Public()
   @Post('dev-login')
   @HttpCode(200)
-  async login(@Body() dto: DevLoginDto) {
+  async login(@Body() dto: DevLoginDto): Promise<LoginResult> {
     if (process.env.NODE_ENV === 'production') throw new NotFoundException();
     if (Boolean(dto.role) === Boolean(dto.userId))
       throw new BadRequestException('请选择一个角色或用户');
@@ -48,15 +50,12 @@ export class AuthController {
         deletedAt: null,
         status: 'ACTIVE',
         mustChangePassword: false,
-        roles: { some: { role: { code: databaseRoles[identity.role] } } },
       },
-      include: { roles: { include: { role: true } } },
+      select: { ...authFields, fullName: true },
     });
-    if (
-      !user ||
-      (user.roles.some((item) => item.role.code === 'SECURITY_GUARD') && user.roles.length !== 1)
-    )
-      throw new NotFoundException('示例身份不可用');
+    if (!user) throw new NotFoundException('示例身份不可用');
+    const codes = roleCodes(user);
+    if (!canAssumeRole(codes, identity.role)) throw new NotFoundException('示例身份不可用');
     const payload: JwtPayload = {
       sub: user.id,
       email: user.email,
@@ -65,11 +64,12 @@ export class AuthController {
       mustChangePassword: user.mustChangePassword,
     };
     const isHomeroomTeacher =
+      codes.has('TEACHER') &&
       (await this.prisma.homeroomTeacherAssignment.count({
         where: {
           teacherId: user.id,
           activeKey: { not: null },
-          homeroomClass: { archivedAt: null, deletedAt: null },
+          homeroomClass: { is: CURRENT_HOMEROOM },
         },
       })) > 0;
     return {
