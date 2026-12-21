@@ -12,7 +12,7 @@ pnpm dev
 
 開啟 http://localhost:3000/login 。頂欄可切換身分。門衛登入仍預設進入外賣，從導覽列選「請假核驗」。外賣 API 與業務表未變更。
 
-1. 示例學生 A 於工作台選「申請請假」，若要即時驗證放行，設定開始為五分鐘前、結束為一小時後。採用 SCHOOL_TIME_ZONE（預設 Asia/Singapore）。
+1. 示例學生 A 於「校園服務」選「申請請假」，若要即時驗證放行，設定開始為五分鐘前、結束為一小時後。採用 SCHOOL_TIME_ZONE（預設 Asia/Singapore）。
 2. 示例家長 A 確認，教師 A 審批，管理員批准。家長代申請直接送班主任。拒絕須說明理由。未離校前可撤回。另一組為學生 F、家長 B、教師 B。其他學生未綁定家長，現階段需由維護者在 ParentStudent 建立關係。
 3. 門衛查姓名或學號，人工核對學生證後放行，回校再登記。放行只在核准時段內有效，逾時仍可返校。未綁定家長、跨班、重疊時段、越級審批與過期版本會被拒絕。
 4. 另一終端在全新、可拋棄的本地示例庫執行 `node scripts/campus-smoke.mjs`。測試會新增資料，假設 UTC+8 及後端 3001，勿對有資料的環境重跑。原有測試用 `pnpm test`。
@@ -31,16 +31,19 @@ pnpm dev
 
 以下限管理員，供後續可信後端轉接。平台各自的授權、ID 映射、簽名、重試與同步排程尚未啟用。沒有外送資料或內置憑證。
 
-| 路徑 | 用途 |
-| --- | --- |
-| GET /exchange/managebac | 課表、出勤、作業與核准後的請假狀態 |
-| GET /exchange/feishu 或 /exchange/lark | 請假、有效公告與作業的通知資料 |
-| GET /exchange/led 或 /exchange/radio | 指定渠道目前有效的公告 |
-| POST /import/managebac/{kind} | 單筆建立 schedule、attendance 或 homework |
-| POST /import/face-terminal/attendance | 僅接收終端已核實的出席結果，不進行臉部辨識，不需上傳影像或模板 |
+| 路徑                                   | 用途                                                           |
+| -------------------------------------- | -------------------------------------------------------------- |
+| GET /exchange/managebac                | 課表、出勤、作業與核准後的請假狀態                             |
+| GET /exchange/feishu 或 /exchange/lark | 請假、有效公告與作業的通知資料                                 |
+| GET /exchange/led 或 /exchange/radio   | 指定渠道目前有效的公告                                         |
+| POST /import/managebac/{kind}          | 單筆建立 schedule、attendance 或 homework                      |
+| POST /import/face-terminal/attendance  | 僅接收終端已核實的出席結果，不進行臉部辨識，不需上傳影像或模板 |
 
 匯出為當前快照，items 的 key 由紀錄 ID 和版本組成。請假僅輸出時段與狀態，不含理由與意見。轉接服務須按收件人重新限制可見範圍，不可直接廣播整份快照。匯入為新增操作，外部服務須按來源事件 ID 去重。終端匯入範例：
 
 ```json
-{"studentId":"00000000-0000-4000-8000-000000000011","data":{"日期":"2026-12-21","類別":"到校","課程或時段":"上午","出勤":"出席"}}
+{
+  "studentId": "00000000-0000-4000-8000-000000000011",
+  "data": { "日期": "2026-12-21", "類別": "到校", "課程或時段": "上午", "出勤": "出席" }
+}
 ```

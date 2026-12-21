@@ -1,405 +1,159 @@
 'use client';
-import { useEffect, useState, FormEvent } from 'react';
-import { api } from '@/lib/api';
-import { roleLabels, RoleCode } from 'shared';
+import { demoName, useTranslation } from '@/lib/language';
+
+import Link from 'next/link';
+import {
+  IconArrowRight,
+  IconChevronRight,
+  IconRefresh,
+  IconCalendar,
+  IconUsersGroup,
+} from '@tabler/icons-react';
+import { type Overview, roleLabels } from 'shared';
 import { useAuthStore } from '@/store/auth';
-type Spec = {
-  kind: string;
-  name: string;
-  fields: Record<string, string>;
-  global: boolean;
-  write: boolean;
-};
-type Row = {
-  id: string;
-  kind: string;
-  revision: number;
-  studentId: string | null;
-  state: string;
-  data: Record<string, string>;
-  actions: string[];
-  history: { state: string; role: RoleCode; note: string; at: string }[];
-};
-type Overview = {
-  modules: Spec[];
-  students: { id: string; fullName: string; studentProfile?: { studentNumber: string } }[];
-  rows: Row[];
-  zone: string;
-};
-const input =
-  'block mt-1 rounded-md border border-gray-300 p-2.5 bg-white text-sm text-gray-900 w-full min-w-0';
-const button =
-  'rounded-md bg-primary px-4 py-2 text-sm text-white disabled:opacity-50 hover:bg-primary-dark';
-const labels: Record<string, string> = {
-  待班主任審批: '確認並送交班主任',
-  待行政審批: '同意並送交行政',
-  已批准: '批准',
-  已拒絕: '拒絕',
-  已撤回: '撤回',
-  已離校: '核實身分並放行',
-  已返校: '確認返校',
-  討論中: '回覆',
-  已提交: '提交答案',
-  已批閱: '批閱',
-  待提交: '退回重做',
-  待核帳: '提交繳費憑證編號',
-  已結清: '確認結清',
-  已取消: '取消',
-  已掌握: '我記住了',
-  待複習: '再次練習',
-};
-function Field({ name, type }: { name: string; type: string }) {
-  const attrs = { className: input, name, required: true };
+import { useRead } from '@/lib/use-read';
+import { canViewTakeout } from '@/components/layout/navigation';
+import { identities } from '@/components/layout/identities';
+import { Button } from '@/components/ui/Button';
+import { ErrorState } from '@/components/ui/ErrorState';
+import { ForbiddenState } from '@/components/ui/ForbiddenState';
+import { SkeletonLoader } from '@/components/ui/SkeletonLoader';
+import { mealIcons, mealLabel } from '../takeout/meal-picker';
+
+function MealOverview({ overview }: { overview: Overview }) {
+  const t = useTranslation();
+
   return (
-    <label className="min-w-0 text-sm text-gray-600">
-      {name}
-      {type.includes('|') ? (
-        <select {...attrs}>
-          {type.split('|').map((x) => (
-            <option key={x}>{x}</option>
-          ))}
-        </select>
-      ) : type === 'textarea' ? (
-        <textarea {...attrs} maxLength={2000} />
-      ) : (
-        <input
-          {...attrs}
-          type={type === 'amount' ? 'number' : type}
-          step={type === 'amount' ? '0.01' : undefined}
-          min={type === 'amount' ? 0.01 : type === 'number' ? 1 : undefined}
-          maxLength={150}
-        />
-      )}
-    </label>
+    <ul className="divide-y divide-line">
+      {overview.meals.map(({ meal, pending, confirmed }) => {
+        const total = pending + confirmed;
+        const Icon = mealIcons[meal];
+        const fraction = total ? Math.round((confirmed / total) * 100) : 0;
+        return (
+          <li key={meal}>
+            <Link
+              href={'/takeout?view=today&meal=' + meal}
+              className="group grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-3 rounded-lg px-2 py-5 hover:bg-neutral-50 lg:grid-cols-[minmax(144px,1fr)_minmax(0,2fr)_auto_auto] lg:gap-8"
+            >
+              <span className="flex items-center gap-2 font-medium">
+                <Icon size={20} className="text-muted" aria-hidden />
+                {t(mealLabel(meal))}
+                {overview.currentMeal === meal && (
+                  <span className="rounded-md bg-primary-light px-2 py-1 text-xs text-primary-dark">
+                    {t('当前')}
+                  </span>
+                )}
+              </span>
+              <span className="col-span-2 row-start-2 flex items-center gap-4 lg:col-span-1 lg:row-auto">
+                <span className="h-2 flex-1 overflow-hidden rounded bg-neutral-100" aria-hidden>
+                  <span
+                    className="block h-full rounded bg-primary"
+                    style={{ width: fraction + '%' }}
+                  />
+                </span>
+                <span className="min-w-10 text-right text-sm text-muted">
+                  {total ? fraction + '%' : '—'}
+                </span>
+              </span>
+              <span className="col-span-2 flex gap-6 text-sm text-muted lg:col-span-1">
+                <span className="min-w-20">
+                  {t('待领取')} <strong className="ml-1 font-semibold text-ink">{pending}</strong>
+                </span>
+                <span className="min-w-20">
+                  {t('已领取')} <strong className="ml-1 font-semibold text-ink">{confirmed}</strong>
+                </span>
+              </span>
+              <span className="col-start-2 row-start-1 inline-flex items-center gap-1 text-sm text-muted group-hover:text-primary lg:col-auto lg:row-auto">
+                {t('查看名单')} <IconChevronRight size={16} aria-hidden />
+              </span>
+            </Link>
+          </li>
+        );
+      })}
+    </ul>
   );
 }
+
 export default function WorkspacePage() {
-  const role = useAuthStore((s) => s.user?.role);
-  const [view, setView] = useState<Overview>();
-  const [tab, setTab] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const [query, setQuery] = useState('');
-  const [todo, setTodo] = useState(false);
-  const [screen, setScreen] = useState('');
-  const [day, setDay] = useState('');
-  const [open, setOpen] = useState(false);
-  async function reload(url?: string, body?: unknown) {
-    setBusy(true);
-    setError('');
-    try {
-      if (url) {
-        await api.post(url, body);
-        setOpen(false);
-        setQuery('');
-        setTodo(false);
-      }
-      setView((await api.get<Overview>('/campus')).data);
-    } catch (e) {
-      setError(
-        (e as { response?: { data?: { message?: string } } }).response?.data?.message ||
-          '請求失敗，請重新整理核對結果',
-      );
-    } finally {
-      setBusy(false);
-    }
-  }
-  useEffect(() => {
-    void reload();
-  }, []);
-  useEffect(() => {
-    if (!screen) return;
-    const timer = setInterval(() => void reload(), 30000);
-    return () => clearInterval(timer);
-  }, [screen]);
-  const mod = view?.modules.find((x) => x.kind === tab) ?? view?.modules[0];
-  if (!view || !mod)
-    return (
-      <div role="status">
-        {error || '正在載入校園工作台…'}
-        {error && <button onClick={() => reload()}>重試</button>}
-      </div>
-    );
-  const names = new Map(
-    view.students.map((s) => [s.id, s.fullName + ' · ' + (s.studentProfile?.studentNumber || '')]),
-  );
-  const rows = view.rows.filter(
-    (r) =>
-      r.kind === mod.kind &&
-      (!day ||
-        (r.data.開始?.slice(0, 10) <= day && r.data.結束?.slice(0, 10) >= day) ||
-        r.data.日期 === day) &&
-      (!todo || r.actions.length) &&
-      [names.get(r.studentId || ''), r.state, ...Object.values(r.data)]
-        .join(' ')
-        .toLowerCase()
-        .includes(query.trim().toLowerCase()),
-  );
-  if (mod.kind === 'schedule') rows.sort((a, b) => a.data.開始.localeCompare(b.data.開始));
-  const balances = new Map<string, number>();
-  for (const r of view.rows)
-    if (r.kind === 'ledger' && r.studentId && r.state === '已記帳') {
-      balances.set(
-        r.studentId,
-        (balances.get(r.studentId) || 0) +
-          (r.data.類別 === '充值' ? 1 : -1) * Math.round(Number(r.data.金額) * 100),
-      );
-    }
-  if (screen) {
-    const time = new Intl.DateTimeFormat('sv-SE', {
-      timeZone: view.zone,
-      dateStyle: 'short',
-      timeStyle: 'short',
-    })
-      .format(new Date())
-      .replace(' ', 'T');
-    const live = view.rows.filter(
-      (r) =>
-        r.kind === 'notice' &&
-        r.data.渠道 === screen &&
-        r.state === '已發布' &&
-        r.data.開始 <= time &&
-        time < r.data.結束,
-    );
-    return (
-      <div className="fixed inset-0 z-50 overflow-auto bg-slate-950 p-10 text-white">
-        <button className="float-right" onClick={() => setScreen('')}>
-          退出展示
-        </button>
-        <h1 className="mb-12 text-xl text-blue-300">{screen} · 校園公告</h1>
-        {error ||
-          (!live.length
-            ? '目前沒有公告'
-            : live.map((r) => (
-                <section key={r.id} className="mb-10 break-words">
-                  <h2 className="mb-4 text-5xl">{r.data.標題}</h2>
-                  <p className="whitespace-pre-wrap text-3xl leading-relaxed">{r.data.內容}</p>
-                </section>
-              )))}
-      </div>
-    );
-  }
-  function create(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    const { studentId, ...data } = Object.fromEntries(new FormData(e.currentTarget));
-    void reload('/campus/' + mod!.kind, { studentId, data });
-  }
+  const t = useTranslation();
+
+  const user = useAuthStore((state) => state.user);
+  const canRead = !!user && canViewTakeout(user);
+  const { data, error, loading, reload } = useRead<Overview>(canRead ? '/takeout/overview' : null);
+  if (!user) return null;
+  if (error?.status === 403) return <ForbiddenState backHref="/login" backLabel={t('切换身份')} />;
+  const Icon = identities[user.role].icon;
+
   return (
-    <div className="mx-auto max-w-5xl space-y-5">
-      <nav aria-label="校園服務" className="flex flex-wrap gap-x-4 gap-y-1 border-b">
-        {view.modules.map((m) => (
-          <button
-            key={m.kind}
-            aria-pressed={m === mod}
-            className={
-              'border-b-2 py-2 text-sm ' +
-              (m === mod
-                ? 'border-primary text-primary font-semibold'
-                : 'border-transparent text-gray-600')
-            }
-            onClick={() => {
-              setDay('');
-              setTab(m.kind);
-              setOpen(false);
-              setQuery('');
-              setTodo(false);
-              setError('');
-            }}
-          >
-            {m.name}
-          </button>
-        ))}
-      </nav>
-      <div className="flex flex-wrap items-center gap-3">
-        <div className="mr-auto">
-          <h1 className="text-2xl font-semibold">{mod.name}</h1>
-          <p className="mt-1 text-xs text-gray-500">學校時區 · {view.zone}</p>
-        </div>
-        <button className="text-sm text-primary" disabled={busy} onClick={() => reload()}>
-          重新整理
-        </button>
-        {mod.write && (
-          <button className={button} onClick={() => setOpen(!open)}>
-            {open ? '收起' : mod.kind === 'leave' ? '申請請假' : '新增紀錄'}
-          </button>
-        )}
-      </div>
-      {mod.kind === 'leave' && (
-        <p className="rounded-md bg-blue-50 p-3 text-sm text-primary-dark">
-          {role === 'SecurityGuard'
-            ? '請核對學生證。僅顯示有效放行及待返校紀錄。'
-            : '家長確認 → 班主任審批 → 行政批准 → 門衛核驗離校與返校'}
-        </p>
-      )}
-      {error && (
-        <div role="alert" className="sticky top-16 z-10 rounded bg-red-50 p-3 text-red-800">
-          {error}
-        </div>
-      )}
-      {mod.kind === 'notice' && (
-        <div className="flex gap-4">
-          {['LED', '午間廣播'].map((channel) => (
-            <button className="text-primary" key={channel} onClick={() => setScreen(channel)}>
-              {channel} 展示
-            </button>
-          ))}
-        </div>
-      )}
-      {mod.kind === 'ledger' &&
-        Array.from(balances).map(([id, v]) => (
-          <p key={id}>
-            {names.get(id)} · 帳面餘額 {(v / 100).toFixed(2)}
+    <div className="space-y-6">
+      <header className="page-heading">
+        <div>
+          <h1>{t('工作台')}</h1>
+          <p className="mt-2 text-sm text-muted">
+            {demoName(user.fullName ?? '', t)} · {t(roleLabels[user.role])}
           </p>
-        ))}
-      {['schedule', 'attendance'].includes(mod.kind) && (
-        <label className="block text-sm">
-          按日期篩選{' '}
-          <input
-            type="date"
-            className="rounded border p-2"
-            value={day}
-            onChange={(e) => setDay(e.target.value)}
-          />
-        </label>
-      )}
-      {open && mod.write && (
-        <form
-          key={mod.kind}
-          onSubmit={create}
-          className="grid gap-4 rounded-lg border bg-white p-5 sm:grid-cols-2"
-        >
-          {!mod.global && (
-            <label className="text-sm text-gray-600">
-              學生
-              <select required name="studentId" className={input}>
-                {Array.from(names).map(([id, n]) => (
-                  <option key={id} value={id}>
-                    {n}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-          {Object.entries(mod.fields).map(([name, type]) => (
-            <Field key={name} name={name} type={type} />
-          ))}
-          <div className="self-end">
-            <button className={button} disabled={busy || (!mod.global && !names.size)}>
-              送出
-            </button>
+        </div>
+        {canRead && (
+          <Link
+            href="/takeout"
+            className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-primary px-4 text-sm font-medium text-white hover:bg-primary-dark"
+          >
+            <IconUsersGroup size={18} aria-hidden />{' '}
+            {t(user.isHomeroomTeacher ? '管理学生规则' : '查看学生规则')}
+          </Link>
+        )}
+      </header>
+      {canRead ? (
+        <section className="panel p-4 sm:p-6" aria-labelledby="overview-title">
+          <div className="page-heading mb-2 border-b border-line pb-4">
+            <div>
+              <h2 id="overview-title" className="text-lg">
+                {t('今日外卖领取')}
+              </h2>
+              <p className="mt-2 flex flex-wrap items-center gap-2 text-sm text-muted">
+                <IconCalendar size={16} aria-hidden />
+                {t(data?.date ?? '读取学校日期…')}
+                <span aria-hidden>·</span>
+                {t(
+                  user.role === 'Teacher'
+                    ? '所带班级'
+                    : user.role === 'Coordinator'
+                      ? '授权年级'
+                      : '全校',
+                )}
+              </p>
+            </div>
+            <Button variant="secondary" disabled={loading} onClick={reload}>
+              <IconRefresh size={16} aria-hidden />
+              {t('刷新')}
+            </Button>
           </div>
-        </form>
-      )}
-      <div className="flex flex-wrap items-center gap-4 text-sm">
-        <input
-          aria-label="搜尋"
-          placeholder="搜尋姓名、學號或內容"
-          className="min-w-0 flex-1 rounded-md border p-2"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-        />
-        <label>
-          <input type="checkbox" checked={todo} onChange={(e) => setTodo(e.target.checked)} />{' '}
-          可操作
-        </label>
-        <span>{rows.length} 筆</span>
-      </div>
-      {!rows.length && (
-        <p className="rounded-lg border bg-white py-12 text-center text-gray-500">
-          目前沒有符合條件的紀錄
-        </p>
-      )}
-      {rows.map((r) => (
-        <article
-          key={r.id + '-' + r.revision}
-          className="space-y-3 rounded-lg border bg-white p-5 text-sm"
-        >
-          <header className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="font-semibold">
-              {r.studentId ? names.get(r.studentId) : r.data.標題 || r.data.主題}
-            </h2>
-            <span className="rounded bg-blue-50 px-2 py-1 text-primary">{r.state}</span>
-          </header>
-          <dl className="grid gap-3 sm:grid-cols-2">
-            {Object.entries(r.data).map(([k, v]) => (
-              <div key={k} className="min-w-0">
-                <dt className="text-xs text-gray-500">{k}</dt>
-                <dd className="whitespace-pre-wrap break-words">
-                  {r.kind === 'study' && k !== '單字' ? (
-                    <details>
-                      <summary>查看{k}</summary>
-                      {v}
-                    </details>
-                  ) : (
-                    v.replace(/^(\d{4}-\d\d-\d\d)T/, '$1 ')
-                  )}
-                </dd>
-              </div>
-            ))}
-          </dl>
-          {!!r.history.length && (
-            <details open={r.history.some((h) => h.note)}>
-              <summary className="cursor-pointer text-gray-500">
-                處理紀錄 · {r.history.length}
-              </summary>
-              {r.history.map((h, i) => (
-                <p className="mt-2 whitespace-pre-wrap break-words" key={i}>
-                  {new Date(h.at).toLocaleString('zh-TW', { timeZone: view.zone })} ·{' '}
-                  {roleLabels[h.role]} · {h.state} {h.note}
-                </p>
-              ))}
-            </details>
+          {loading && <SkeletonLoader count={3} variant="card" />}
+          {error && (
+            <ErrorState
+              description={t(error.message)}
+              requestId={error.requestId}
+              onRetry={reload}
+              action={<Button onClick={reload}>{t('重新加载')}</Button>}
+            />
           )}
-          {!!r.actions.length && (
-            <form
-              className="flex flex-wrap items-center gap-2 border-t pt-3"
-              onSubmit={(e) => {
-                e.preventDefault();
-                const state = (e.nativeEvent as SubmitEvent).submitter?.getAttribute('value');
-                if (
-                  !state ||
-                  !window.confirm(
-                    (names.get(r.studentId || '') || mod.name) +
-                      ' · 確認' +
-                      (labels[state] || state) +
-                      '？',
-                  )
-                )
-                  return;
-                void reload('/campus/' + r.kind + '/' + r.id, {
-                  revision: r.revision,
-                  state,
-                  note: new FormData(e.currentTarget).get('note'),
-                });
-              }}
-            >
-              {role !== 'SecurityGuard' && (
-                <textarea
-                  className={input}
-                  aria-label="處理內容"
-                  name="note"
-                  maxLength={2000}
-                  placeholder="填寫意見、回覆、答案或憑證編號。拒絕時請填寫原因。"
-                />
-              )}
-              {r.actions.map((s) => (
-                <button
-                  key={s}
-                  disabled={busy}
-                  className={
-                    ['已拒絕', '已撤回', '已取消'].includes(s)
-                      ? 'rounded border px-4 py-2 text-red-700'
-                      : button
-                  }
-                  value={s}
-                >
-                  {labels[s] || s}
-                </button>
-              ))}
-            </form>
-          )}
-        </article>
-      ))}
+          {data && <MealOverview overview={data} />}
+        </section>
+      ) : (
+        <section className="panel flex flex-col items-start gap-4 p-6">
+          <Icon size={28} className="text-muted" aria-hidden />
+          <h2>{t('校園工作台')}</h2>
+          <p className="max-w-md text-sm leading-6 text-muted">
+            {t('開啟校園服務，查看此帳號可用的功能。')}
+          </p>
+          <Link
+            href="/campus"
+            className="text-link inline-flex min-h-11 items-center gap-2 text-sm"
+          >
+            {t('開啟校園服務')} <IconArrowRight size={16} aria-hidden />
+          </Link>
+        </section>
+      )}
     </div>
   );
 }

@@ -10,11 +10,8 @@ import {
   Post,
   Query,
   Request,
-  Res,
   UseGuards,
 } from '@nestjs/common';
-import type { Response } from 'express';
-import { randomUUID } from 'node:crypto';
 import { RoleCode } from 'shared';
 import { Roles } from '../common/decorators/roles.decorator';
 import { AuthenticatedRequest } from '../common/types/authenticated-request.type';
@@ -23,9 +20,11 @@ import {
   CreateTakeoutPermissionDto,
   TakeoutMealQueryDto,
   TakeoutPermissionQueryDto,
+  TakeoutRosterQueryDto,
 } from './dto/takeout.dto';
-import { TakeoutWriteGuard } from './takeout-write.guard';
-import { TAKEOUT_READ_ROLES, TakeoutService } from './takeout.service';
+import { TakeoutWrite, TakeoutWriteGuard } from './takeout-write.guard';
+import { TAKEOUT_READ_ROLES } from './takeout.access';
+import { TakeoutService } from './takeout.service';
 
 // 新模块照此编写：控制器声明角色与 DTO，写入前由守卫预检对象范围。
 @Controller('takeout')
@@ -37,6 +36,18 @@ export class TakeoutController {
   @Roles(...TAKEOUT_READ_ROLES)
   academicYears() {
     return this.service.academicYears();
+  }
+
+  @Get('roster')
+  @Roles(...TAKEOUT_READ_ROLES)
+  roster(@Query() query: TakeoutRosterQueryDto, @Request() req: AuthenticatedRequest) {
+    return this.service.roster(query, req.user.id, req.user.role);
+  }
+
+  @Get('overview')
+  @Roles(...TAKEOUT_READ_ROLES)
+  overview(@Request() req: AuthenticatedRequest) {
+    return this.service.overview(req.user.id, req.user.role);
   }
 
   @Get('students')
@@ -53,37 +64,25 @@ export class TakeoutController {
 
   @Post('permissions')
   @Roles(...TAKEOUT_READ_ROLES)
+  @TakeoutWrite('createPermissions')
   createPermissions(
     @Body() dto: CreateTakeoutPermissionDto,
     @Request() req: AuthenticatedRequest,
     @Headers('idempotency-key') key: string,
-    @Res({ passthrough: true }) response: Response,
   ) {
-    return this.service.createPermissions(
-      dto,
-      req.user.id,
-      req.user.role,
-      key,
-      this.requestId(req, response),
-    );
+    return this.service.createPermissions(dto, req.user.id, req.user.role, key, req.requestId);
   }
 
   @Post('permissions/:id/revoke')
   @HttpCode(200)
   @Roles(...TAKEOUT_READ_ROLES)
+  @TakeoutWrite('revokePermission')
   revokePermission(
     @Param('id', ParseUUIDPipe) id: string,
     @Request() req: AuthenticatedRequest,
     @Headers('idempotency-key') key: string,
-    @Res({ passthrough: true }) response: Response,
   ) {
-    return this.service.revokePermission(
-      id,
-      req.user.id,
-      req.user.role,
-      key,
-      this.requestId(req, response),
-    );
+    return this.service.revokePermission(id, req.user.id, req.user.role, key, req.requestId);
   }
 
   @Get('today')
@@ -94,47 +93,32 @@ export class TakeoutController {
 
   @Post('pickups')
   @Roles(RoleCode.SecurityGuard)
+  @TakeoutWrite('confirmPickup')
   confirmPickup(
     @Body() dto: ConfirmTakeoutPickupDto,
     @Request() req: AuthenticatedRequest,
     @Headers('idempotency-key') key: string,
-    @Res({ passthrough: true }) response: Response,
+    @Headers('x-school-date') expectedDate?: string,
   ) {
     return this.service.confirmPickup(
       dto,
       req.user.id,
       req.user.role,
       key,
-      this.requestId(req, response),
+      req.requestId,
+      expectedDate,
     );
   }
 
   @Post('pickups/:id/void')
   @HttpCode(200)
   @Roles(RoleCode.SecurityGuard)
+  @TakeoutWrite('voidPickup')
   voidPickup(
     @Param('id', ParseUUIDPipe) id: string,
     @Request() req: AuthenticatedRequest,
     @Headers('idempotency-key') key: string,
-    @Res({ passthrough: true }) response: Response,
   ) {
-    return this.service.voidPickup(
-      id,
-      req.user.id,
-      req.user.role,
-      key,
-      this.requestId(req, response),
-    );
-  }
-
-  private requestId(req: AuthenticatedRequest, response: Response) {
-    const supplied = req.headers['x-request-id'];
-    const id =
-      typeof supplied === 'string' &&
-      /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(supplied)
-        ? supplied
-        : randomUUID();
-    response.setHeader('X-Request-Id', id);
-    return id;
+    return this.service.voidPickup(id, req.user.id, req.user.role, key, req.requestId);
   }
 }

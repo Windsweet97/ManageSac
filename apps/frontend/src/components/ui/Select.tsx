@@ -1,61 +1,61 @@
-'use client';
-
-import { SelectHTMLAttributes, forwardRef } from 'react';
+import { useTranslation } from '@/lib/language';
+import { type SelectHTMLAttributes, forwardRef, useId } from 'react';
+import { IconChevronDown } from '@tabler/icons-react';
 import clsx from 'clsx';
 
-interface SelectOption {
+export interface SelectOption {
   value: string;
   label: string;
 }
-
-interface SelectProps extends SelectHTMLAttributes<HTMLSelectElement> {
+export interface SelectProps extends SelectHTMLAttributes<HTMLSelectElement> {
   label?: string;
   error?: string;
-  options: SelectOption[];
+  options: readonly SelectOption[];
   placeholder?: string;
 }
 
-const Select = forwardRef<HTMLSelectElement, SelectProps>(
-  ({ label, error, options, placeholder, className, id, ...props }, ref) => {
-    const selectId = id || label?.toLowerCase().replace(/\s+/g, '-');
+export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select(
+  { label, error, options, placeholder, className, id, ...props },
+  ref,
+) {
+  const t = useTranslation();
 
-    return (
-      <div className="flex flex-col gap-1.5">
-        {label && (
-          <label htmlFor={selectId} className="text-label-sm text-gray-600">
-            {label}
-          </label>
-        )}
+  const generatedId = useId();
+  const selectId = id ?? generatedId;
+  return (
+    <div className="flex min-w-0 flex-col gap-2">
+      {label && (
+        <label htmlFor={selectId} className="text-sm font-medium">
+          {t(label)}
+        </label>
+      )}
+      <div className="relative">
         <select
           ref={ref}
           id={selectId}
-          className={clsx(
-            'w-full h-10 px-3 rounded-md border text-sm transition-colors appearance-none bg-white',
-            'focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary',
-            'disabled:bg-gray-100 disabled:text-gray-400 disabled:cursor-not-allowed',
-            error ? 'border-danger focus:ring-danger/20 focus:border-danger' : 'border-gray-300',
-            className,
-          )}
+          className={clsx('field cursor-pointer appearance-none truncate pr-10', className)}
           aria-invalid={!!error}
+          aria-describedby={error ? selectId + '-error' : undefined}
           {...props}
         >
-          {placeholder && <option value="">{placeholder}</option>}
-          {options.map((opt) => (
-            <option key={opt.value} value={opt.value}>
-              {opt.label}
+          {placeholder && <option value="">{t(placeholder)}</option>}
+          {options.map(({ label, value }) => (
+            <option key={value} value={value}>
+              {t(label)}
             </option>
           ))}
         </select>
-        {error && (
-          <p className="text-xs text-danger" role="alert">
-            {error}
-          </p>
-        )}
+        <IconChevronDown
+          size={16}
+          className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-muted"
+          aria-hidden
+        />
       </div>
-    );
-  },
-);
-
-Select.displayName = 'Select';
-export { Select };
-export type { SelectOption, SelectProps };
+      {error && (
+        <p id={selectId + '-error'} role="alert" className="text-sm text-danger">
+          {t(error)}
+        </p>
+      )}
+    </div>
+  );
+});

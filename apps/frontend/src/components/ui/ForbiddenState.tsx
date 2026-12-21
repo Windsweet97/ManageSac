@@ -1,3 +1,4 @@
+import { useTranslation } from '@/lib/language';
 import Link from 'next/link';
 import { IconLock } from '@tabler/icons-react';
 import clsx from 'clsx';
@@ -21,6 +22,8 @@ export function ForbiddenState({
   action,
   className,
 }: ForbiddenStateProps) {
+  const t = useTranslation();
+
   return (
     <section
       className={clsx(
@@ -28,17 +31,17 @@ export function ForbiddenState({
         className,
       )}
     >
-      <IconLock aria-hidden="true" size={48} className="mb-4 text-gray-400" />
-      <h1 className="mb-2 text-xl font-medium text-gray-900">{title}</h1>
-      <p className="text-sm text-gray-500">{description}</p>
-      {helpText && <p className="mt-1 text-sm text-gray-500">{helpText}</p>}
+      <IconLock aria-hidden="true" size={36} className="mb-4 text-muted" />
+      <h1 className="mb-2 text-lg font-semibold text-ink">{t(title)}</h1>
+      <p className="text-sm text-muted">{t(description)}</p>
+      {helpText && <p className="mt-1 text-sm text-muted">{t(helpText)}</p>}
       <div className="mt-6">
         {action ?? (
           <Link
             href={backHref}
-            className="inline-flex h-10 items-center justify-center rounded-md bg-primary px-4 text-sm font-medium text-white transition-colors hover:bg-primary-dark focus:outline-none focus:ring-2 focus:ring-primary/30 focus:ring-offset-1"
+            className="inline-flex min-h-11 items-center justify-center rounded-lg bg-primary px-4 text-sm font-medium text-white transition-colors hover:bg-primary-dark "
           >
-            {backLabel}
+            {t(backLabel)}
           </Link>
         )}
       </div>

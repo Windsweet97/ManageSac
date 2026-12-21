@@ -1,15 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import {
-  defaultMeal,
-  idempotencyKey,
-  rulePayload,
-  ruleSummary,
-  schoolDate,
-  unknownWrite,
-  validateRule,
-  type RuleForm,
-  type RuleType,
-} from './takeout';
+import { defaultMeal, schoolDate, validateRule, type RuleForm, type RuleType } from 'shared';
+import { idempotencyKey, unknownWrite } from '@/lib/errors';
+import { rulePayload, ruleSummary } from './takeout';
 
 const base: RuleForm = {
   type: 'SINGLE_DAY',
@@ -26,7 +18,7 @@ describe('外卖规则摘要与校验', () => {
     ['SINGLE_DAY', '2026-11-18 · 午餐/晚餐'],
     ['DATE_RANGE', '2026-11-18 至 2027-08-31 · 午餐/晚餐'],
     ['WEEKLY', '每周二、四 · 午餐/晚餐 · 至 2027-08-31'],
-    ['LONG_TERM', '长期 · 午餐/晚餐 · 2026-11-18 起至 2027-08-31'],
+    ['LONG_TERM', '长期 · 午餐/晚餐 · 2026-11-18 至 2027-08-31'],
   ])('%s 摘要保持日期、星期与餐次顺序', (type, expected) => {
     expect(
       ruleSummary({

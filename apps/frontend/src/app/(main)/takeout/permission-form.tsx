@@ -1,28 +1,99 @@
 'use client';
+import { demoName, useTranslation } from '@/lib/language';
 
-import { useEffect, useRef, useState } from 'react';
-import { api } from '@/lib/api';
-import { Button } from '@/components/ui/Button';
-import { Input } from '@/components/ui/Input';
-import { Select } from '@/components/ui/Select';
-import { SkeletonLoader } from '@/components/ui/SkeletonLoader';
-import { TakeoutDialog } from './takeout-dialog';
+import { useState, type FormEvent } from 'react';
 import {
-  apiError,
-  idempotencyKey,
+  MAX_NOTE_LENGTH,
   mealOptions,
-  rulePayload,
   schoolDate,
   typeOptions,
-  unknownWrite,
   validateRule,
   weekdayOptions,
   type AcademicYear,
-  type FormErrors,
   type RuleForm,
   type RuleType,
-  type Student,
-} from './takeout';
+  type StudentIdentity,
+} from 'shared';
+import { useRead } from '@/lib/use-read';
+import { useCommand } from '@/lib/use-command';
+import { Button } from '@/components/ui/Button';
+import { Dialog, DialogFooter } from '@/components/ui/Dialog';
+import { Input } from '@/components/ui/Input';
+import { Select } from '@/components/ui/Select';
+import { SkeletonLoader } from '@/components/ui/SkeletonLoader';
+import { rulePayload } from './takeout';
+
+export interface WriteCallbacks {
+  onClose: () => void;
+  onSuccess: () => void;
+  onUnknown: (message: string) => void;
+  onForbidden: () => void;
+}
+
+interface PermissionFormProps extends WriteCallbacks {
+  students: StudentIdentity[];
+  today: string;
+  timeZone: string;
+}
+
+interface OptionsProps<T extends string> {
+  label: string;
+  options: readonly { value: T; label: string }[];
+  values: T[];
+  error?: string;
+  onChange: (values: T[]) => void;
+  weekdays?: boolean;
+}
+
+function Options<T extends string>({
+  label,
+  options,
+  values,
+  error,
+  onChange,
+  weekdays,
+}: OptionsProps<T>) {
+  const t = useTranslation();
+
+  const errorId = weekdays ? 'weekdays-error' : 'meals-error';
+  return (
+    <fieldset aria-describedby={error ? errorId : undefined} className="min-w-0">
+      <legend className="mb-2 text-sm font-medium">{t(label)}</legend>
+      <div
+        className={
+          weekdays
+            ? 'grid grid-cols-4 gap-2 min-[372px]:grid-cols-7 min-[372px]:gap-1 min-[440px]:gap-2'
+            : 'grid grid-cols-3 gap-2'
+        }
+      >
+        {options.map(({ value, label }) => (
+          <label
+            key={value}
+            className="flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-lg bg-neutral-100 text-sm font-medium hover:bg-neutral-200 has-[:checked]:bg-primary-light has-[:checked]:text-primary-dark has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary"
+          >
+            <input
+              type="checkbox"
+              className={weekdays ? 'sr-only' : undefined}
+              aria-label={t(weekdays ? '星期' + label : undefined)}
+              checked={values.includes(value)}
+              onChange={(event) =>
+                onChange(
+                  event.target.checked ? [...values, value] : values.filter((v) => v !== value),
+                )
+              }
+            />
+            {t(label)}
+          </label>
+        ))}
+      </div>
+      {error && (
+        <p id={errorId} role="alert" className="mt-2 text-sm text-danger">
+          {t(error)}
+        </p>
+      )}
+    </fieldset>
+  );
+}
 
 export function PermissionForm({
   students,
@@ -32,15 +103,9 @@ export function PermissionForm({
   onSuccess,
   onUnknown,
   onForbidden,
-}: {
-  students: Student[];
-  today: string;
-  timeZone: string;
-  onClose: () => void;
-  onSuccess: () => void;
-  onUnknown: (message: string) => void;
-  onForbidden: () => void;
-}) {
+}: PermissionFormProps) {
+  const t = useTranslation();
+
   const [form, setForm] = useState<RuleForm>({
     type: 'SINGLE_DAY',
     startDate: today,
@@ -49,278 +114,206 @@ export function PermissionForm({
     meals: [],
     note: '',
   });
-  const [errors, setErrors] = useState<FormErrors>({});
-  const [yearEnd, setYearEnd] = useState('');
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState('');
-  const [revision, setRevision] = useState(0);
+  const [submitted, setSubmitted] = useState(false);
   const [serverError, setServerError] = useState('');
-  const [busy, setBusy] = useState(false);
-  const inFlight = useRef(false);
-  useEffect(() => {
-    let active = true;
-    setLoading(true);
-    setLoadError('');
-    async function loadYears() {
-      const { data: years } = await api.get<AcademicYear[]>('/takeout/academic-years');
-      const current = years.filter(
-        (year) =>
-          year.isActive &&
-          year.status === 'ACTIVE' &&
-          schoolDate(year.startDate, timeZone) <= today &&
-          schoolDate(year.endDate, timeZone) >= today,
-      );
-      if (active) {
-        if (current.length !== 1) setLoadError('当前有效学年未唯一确定，请联系管理员');
-        else setYearEnd(schoolDate(current[0].endDate, timeZone));
-      }
-    }
-    void loadYears()
-      .catch((error) => {
-        if (active) {
-          if (apiError(error).status === 403) onForbidden();
-          else setLoadError(apiError(error).message);
-        }
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [today, timeZone, revision, onForbidden]);
+  const { busy, submit } = useCommand();
+  const { data, error, loading, reload } = useRead<AcademicYear[]>('/takeout/academic-years');
+  const years = data?.filter(
+    (year) =>
+      year.isActive &&
+      year.status === 'ACTIVE' &&
+      schoolDate(year.startDate, timeZone) <= today &&
+      schoolDate(year.endDate, timeZone) >= today,
+  );
+  const yearEnd = years?.length === 1 ? schoolDate(years[0].endDate, timeZone) : '';
+  const errors = submitted && yearEnd ? validateRule(form, today, yearEnd) : {};
+  const names = students.map(({ studentName }) => demoName(studentName, t)).join(t('、'));
 
-  async function submit(event: React.FormEvent) {
-    event.preventDefault();
-    if (inFlight.current || loading || loadError || !yearEnd) return;
-    const validation = validateRule(form, today, yearEnd);
-    setErrors(validation);
+  function change(patch: Partial<RuleForm>) {
+    setForm((previous) => ({ ...previous, ...patch }));
     setServerError('');
-    if (Object.keys(validation).length) return;
-    inFlight.current = true;
-    setBusy(true);
-    try {
-      await api.post(
-        '/takeout/permissions',
-        rulePayload(
-          form,
-          students.map((student) => student.studentId),
-        ),
-        { headers: { 'Idempotency-Key': idempotencyKey() } },
+  }
+
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy || !yearEnd) return;
+    setSubmitted(true);
+    const validation = validateRule(form, today, yearEnd);
+    if (Object.keys(validation).length) {
+      const invalid = event.currentTarget;
+      requestAnimationFrame(() =>
+        invalid
+          .querySelector<HTMLElement>('[aria-invalid=true],fieldset[aria-describedby] input')
+          ?.focus(),
       );
-      onSuccess();
-    } catch (error) {
-      if (unknownWrite(error)) onUnknown(apiError(error).message);
-      else if (apiError(error).status === 403) onForbidden();
-      else setServerError(apiError(error).message);
-    } finally {
-      inFlight.current = false;
-      setBusy(false);
+      return;
     }
+    if (!navigator.onLine) return setServerError('当前离线，未提交设置。请联网后重试。');
+    const result = await submit(
+      '/takeout/permissions',
+      rulePayload(
+        form,
+        students.map(({ studentId }) => studentId),
+      ),
+    );
+    if (!result) return;
+    if (result.kind === 'ok') return onSuccess();
+    if (result.kind === 'unknown') return onUnknown(result.error.message);
+    if (result.error.status === 403) return onForbidden();
+    setServerError(result.error.message);
   }
-  // 已显示的错误在用户修正后立即消失；只收窄、不新增错误，避免未提交时提前报错。
-  useEffect(() => {
-    if (!yearEnd) return;
-    setErrors((previous) => {
-      const keys = Object.keys(previous) as (keyof FormErrors)[];
-      if (!keys.length) return previous;
-      const current = validateRule(form, today, yearEnd);
-      const next: FormErrors = {};
-      for (const key of keys) if (current[key]) next[key] = current[key];
-      return Object.keys(next).length === keys.length &&
-        keys.every((key) => next[key] === previous[key])
-        ? previous
-        : next;
-    });
-  }, [form, today, yearEnd]);
-  function changeType(type: RuleType) {
-    setForm((previous) => ({ ...previous, type, endDate: '', weekdays: [] }));
-    setErrors({});
-  }
+
   return (
-    <TakeoutDialog title="设置外卖权限" drawer busy={busy} onClose={onClose}>
-      <form className="flex min-h-0 flex-1 flex-col" onSubmit={submit} noValidate>
-        <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-5">
-          <div className="rounded-lg bg-gray-50 p-3 text-sm">
-            <p className="font-medium">已选择 {students.length} 名学生</p>
-            <p className="mt-1 break-words text-gray-600">
-              {students.map((student) => student.studentName).join('、')}
+    <Dialog title={t('设置外卖权限')} placement="right" busy={busy} onClose={onClose}>
+      <form className="flex min-h-0 flex-1 flex-col" onSubmit={save} noValidate>
+        <div className="min-h-0 flex-1 space-y-6 overflow-y-auto p-4 sm:p-6">
+          <div className="rounded-xl bg-neutral-50 p-4 text-sm">
+            <p className="font-medium">
+              {t('已选择')} {students.length} {t('名学生')}
             </p>
+            {students.length > 8 ? (
+              <details className="mt-2 text-muted">
+                <summary className="cursor-pointer">{t('查看名单')}</summary>
+                <p className="mt-2 max-h-36 overflow-y-auto break-words leading-6">{names}</p>
+              </details>
+            ) : (
+              <p className="mt-2 break-words text-muted">{names}</p>
+            )}
           </div>
           {loading ? (
-            <div aria-label="正在读取学年">
-              <SkeletonLoader count={3} />
-            </div>
-          ) : loadError ? (
-            <div role="alert" className="space-y-3 text-sm text-danger">
-              <p>{loadError}</p>
-              <Button
-                type="button"
-                variant="secondary"
-                onClick={() => setRevision((value) => value + 1)}
-              >
-                重试读取学年
+            <SkeletonLoader label={t('正在读取学年')} count={3} />
+          ) : !yearEnd ? (
+            <div role="alert" className="space-y-4 text-sm text-danger">
+              <p>
+                {t(
+                  error?.status === 403
+                    ? '无权读取学年信息。'
+                    : (error?.message ?? '当前有效学年未唯一确定，请联系管理员'),
+                )}
+              </p>
+              <Button variant="secondary" onClick={error?.status === 403 ? onForbidden : reload}>
+                {t(error?.status === 403 ? '返回' : '重试读取学年')}
               </Button>
             </div>
           ) : (
             <>
-              <p className="text-xs text-gray-500">
-                学校日期：{today} · 学年结束日：{yearEnd}
+              <p className="text-sm text-muted">
+                <span className="inline-block">
+                  {t('学校日期：')}
+                  {today}
+                </span>
+                {' · '}
+                <span className="inline-block">
+                  {t('学年结束日：')}
+                  {yearEnd}
+                </span>
               </p>
-              <fieldset disabled={busy} className="min-w-0 space-y-5">
+              <fieldset disabled={busy} className="min-w-0 space-y-6">
                 <Select
-                  label="规则类型 *"
+                  label={t('规则类型 *')}
                   value={form.type}
-                  error={errors.type}
-                  options={[...typeOptions]}
-                  onChange={(event) => changeType(event.target.value as RuleType)}
-                />
-                <Input
-                  label="开始日期 *"
-                  type="date"
-                  min={today}
-                  max={yearEnd}
                   required
-                  value={form.startDate}
-                  error={errors.startDate}
-                  onChange={(event) => setForm({ ...form, startDate: event.target.value })}
+                  error={errors.type}
+                  options={typeOptions}
+                  onChange={(event) => {
+                    setSubmitted(false);
+                    change({ type: event.target.value as RuleType, endDate: '', weekdays: [] });
+                  }}
                 />
-                {['DATE_RANGE', 'WEEKLY'].includes(form.type) && (
+                <div className="grid gap-4 sm:grid-flow-col sm:auto-cols-fr">
                   <Input
-                    label={form.type === 'DATE_RANGE' ? '结束日期 *' : '结束日期'}
+                    label={t('开始日期 *')}
                     type="date"
-                    min={form.startDate || today}
+                    min={today}
                     max={yearEnd}
-                    required={form.type === 'DATE_RANGE'}
-                    value={form.endDate}
-                    error={errors.endDate}
-                    helperText={form.type === 'WEEKLY' ? '留空表示至当前学年结束' : undefined}
-                    onChange={(event) => setForm({ ...form, endDate: event.target.value })}
+                    required
+                    value={form.startDate}
+                    error={errors.startDate}
+                    onChange={(event) => change({ startDate: event.target.value })}
                   />
-                )}
+                  {['DATE_RANGE', 'WEEKLY'].includes(form.type) && (
+                    <Input
+                      label={t(form.type === 'DATE_RANGE' ? '结束日期 *' : '结束日期')}
+                      type="date"
+                      min={form.startDate || today}
+                      max={yearEnd}
+                      required={form.type === 'DATE_RANGE'}
+                      value={form.endDate}
+                      error={errors.endDate}
+                      helperText={form.type === 'WEEKLY' ? '留空则持续到本学年结束' : undefined}
+                      onChange={(event) => change({ endDate: event.target.value })}
+                    />
+                  )}
+                </div>
                 {form.type === 'LONG_TERM' && (
-                  <p className="rounded-md bg-blue-50 p-3 text-sm text-blue-800">
-                    至当前学年结束（{yearEnd}）
+                  <p className="text-sm text-muted">
+                    {t('至当前学年结束（')}
+                    {yearEnd}）
                   </p>
                 )}
                 {form.type === 'WEEKLY' && (
-                  <fieldset
-                    aria-describedby={errors.weekdays ? 'weekdays-error' : undefined}
-                    className="min-w-0"
-                  >
-                    <legend className="mb-2 text-sm text-gray-600">星期 *（可多选）</legend>
-                    <div className="grid grid-cols-4 gap-2">
-                      {weekdayOptions.map((item) => (
-                        <label
-                          key={item.value}
-                          className="flex min-h-11 cursor-pointer items-center justify-center gap-1 rounded-md border border-gray-200 px-1 text-sm has-[:checked]:border-primary has-[:checked]:bg-primary/5"
-                        >
-                          <input
-                            type="checkbox"
-                            aria-label={`星期${item.label}`}
-                            checked={form.weekdays.includes(item.value)}
-                            onChange={(event) =>
-                              setForm({
-                                ...form,
-                                weekdays: event.target.checked
-                                  ? [...form.weekdays, item.value]
-                                  : form.weekdays.filter((value) => value !== item.value),
-                              })
-                            }
-                          />
-                          {item.label}
-                        </label>
-                      ))}
-                    </div>
-                    {errors.weekdays && (
-                      <p id="weekdays-error" role="alert" className="mt-1 text-xs text-danger">
-                        {errors.weekdays}
-                      </p>
-                    )}
-                  </fieldset>
+                  <Options
+                    weekdays
+                    label={t('星期 *（可多选）')}
+                    options={weekdayOptions}
+                    values={form.weekdays}
+                    error={errors.weekdays}
+                    onChange={(weekdays) => change({ weekdays })}
+                  />
                 )}
-                <fieldset aria-describedby={errors.meals ? 'meals-error' : undefined}>
-                  <legend className="mb-2 text-sm text-gray-600">餐次 *（至少一个）</legend>
-                  <div className="grid grid-cols-3 gap-2">
-                    {mealOptions.map((item) => (
-                      <label
-                        key={item.value}
-                        className="flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-md border border-gray-200 text-sm has-[:checked]:border-primary has-[:checked]:bg-primary/5"
-                      >
-                        <input
-                          type="checkbox"
-                          checked={form.meals.includes(item.value)}
-                          onChange={(event) =>
-                            setForm({
-                              ...form,
-                              meals: event.target.checked
-                                ? [...form.meals, item.value]
-                                : form.meals.filter((value) => value !== item.value),
-                            })
-                          }
-                        />
-                        {item.label}
-                      </label>
-                    ))}
-                  </div>
-                  {errors.meals && (
-                    <p id="meals-error" role="alert" className="mt-1 text-xs text-danger">
-                      {errors.meals}
-                    </p>
-                  )}
-                </fieldset>
+                <Options
+                  label={t('餐次 *（至少一个）')}
+                  options={mealOptions}
+                  values={form.meals}
+                  error={errors.meals}
+                  onChange={(meals) => change({ meals })}
+                />
                 <div>
-                  <label htmlFor="takeout-note" className="mb-2 block text-sm text-gray-600">
-                    备注
-                  </label>
+                  <div className="mb-2 flex justify-between">
+                    <label htmlFor="takeout-note" className="text-sm font-medium">
+                      {t('备注')}
+                    </label>
+                    <span id="note-length" className="text-xs text-muted">
+                      {form.note.length}/{MAX_NOTE_LENGTH}
+                    </span>
+                  </div>
                   <textarea
                     id="takeout-note"
-                    maxLength={200}
+                    maxLength={MAX_NOTE_LENGTH}
                     rows={3}
                     value={form.note}
-                    onChange={(event) => setForm({ ...form, note: event.target.value })}
+                    onChange={(event) => change({ note: event.target.value })}
                     aria-invalid={!!errors.note}
-                    aria-describedby="takeout-note-help"
-                    className="w-full rounded-md border border-gray-300 p-3 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
+                    aria-describedby="note-length"
+                    className="field resize-y"
                   />
-                  <p id="takeout-note-help" className="text-xs text-gray-500">
-                    {form.note.length}/200
-                  </p>
                   {errors.note && (
-                    <p role="alert" className="text-xs text-danger">
-                      {errors.note}
+                    <p role="alert" className="text-sm text-danger">
+                      {t(errors.note)}
                     </p>
                   )}
                 </div>
               </fieldset>
-              <p className="text-xs leading-5 text-gray-500">
-                确认后为以上学生新建相同规则。已有规则会保留；如需修改，请先撤销旧规则。
+              <p className="text-sm leading-6 text-muted">
+                {t('新规则对所选学生同时生效。已有规则会保留，如需修改请先撤销旧规则。')}
               </p>
             </>
           )}
           {serverError && (
-            <p
-              role="alert"
-              className="whitespace-pre-wrap break-words rounded-md bg-red-50 p-3 text-sm text-danger"
-            >
-              {serverError}
+            <p role="alert" className="notice break-words bg-danger-light text-danger">
+              {t(serverError)}
             </p>
           )}
         </div>
-        <footer className="flex shrink-0 justify-end gap-3 border-t border-gray-200 p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
-          <Button type="button" variant="secondary" disabled={busy} onClick={onClose}>
-            取消
+        <DialogFooter>
+          <Button variant="secondary" disabled={busy} onClick={onClose}>
+            {t('取消')}
           </Button>
-          <Button
-            type="submit"
-            className="min-h-11"
-            loading={busy}
-            disabled={loading || !!loadError || !yearEnd}
-          >
-            确认设置
+          <Button type="submit" loading={busy} disabled={!yearEnd}>
+            {t('确认设置')}
           </Button>
-        </footer>
+        </DialogFooter>
       </form>
-    </TakeoutDialog>
+    </Dialog>
   );
 }

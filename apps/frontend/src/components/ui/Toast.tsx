@@ -1,78 +1,80 @@
 'use client';
+import { useTranslation } from '@/lib/language';
 
-import { useEffect, useState, useCallback } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { IconX, IconCircleCheck, IconInfoCircle } from '@tabler/icons-react';
 import clsx from 'clsx';
 
 type ToastVariant = 'success' | 'error' | 'warning' | 'info';
-
 interface Toast {
-  id: string;
+  id: number;
   message: string;
   variant: ToastVariant;
 }
-
-let toastListeners: Array<(toast: Toast) => void> = [];
+const listeners = new Set<(toast: Toast) => void>();
+let nextId = 0;
 
 export function showToast(message: string, variant: ToastVariant = 'info') {
-  const toast: Toast = { id: Math.random().toString(36).slice(2), message, variant };
-  toastListeners.forEach((fn) => fn(toast));
+  const toast = { id: ++nextId, message, variant };
+  listeners.forEach((notify) => notify(toast));
 }
 
-const variantStyles: Record<ToastVariant, string> = {
-  success: 'bg-success text-white',
-  error: 'bg-danger text-white',
-  warning: 'bg-warning text-white',
-  info: 'bg-info text-white',
+const colors = {
+  success: 'text-success',
+  error: 'text-danger',
+  warning: 'text-warning',
+  info: 'text-primary',
 };
 
 export function ToastContainer() {
   const [toasts, setToasts] = useState<Toast[]>([]);
-
-  const addToast = useCallback((toast: Toast) => {
-    setToasts((prev) => [...prev, toast]);
-  }, []);
-
   useEffect(() => {
-    toastListeners.push(addToast);
+    const add = (toast: Toast) => setToasts((items) => [...items.slice(-2), toast]);
+    listeners.add(add);
     return () => {
-      toastListeners = toastListeners.filter((fn) => fn !== addToast);
+      listeners.delete(add);
     };
-  }, [addToast]);
-
-  const removeToast = (id: string) => {
-    setToasts((prev) => prev.filter((t) => t.id !== id));
-  };
-
+  }, []);
+  const remove = useCallback(
+    (id: number) => setToasts((items) => items.filter((item) => item.id !== id)),
+    [],
+  );
   return (
-    <div className="fixed bottom-4 right-4 z-[100] flex flex-col gap-2" aria-live="polite">
+    <div
+      aria-live="polite"
+      className="pointer-events-none fixed inset-x-4 bottom-4 z-toast flex flex-col items-center gap-2"
+    >
       {toasts.map((toast) => (
-        <ToastItem key={toast.id} toast={toast} onDone={() => removeToast(toast.id)} />
+        <ToastItem key={toast.id} toast={toast} onDone={remove} />
       ))}
     </div>
   );
 }
 
-function ToastItem({ toast, onDone }: { toast: Toast; onDone: () => void }) {
-  useEffect(() => {
-    const timer = setTimeout(onDone, 3000);
-    return () => clearTimeout(timer);
-  }, [onDone]);
+function ToastItem({ toast, onDone }: { toast: Toast; onDone: (id: number) => void }) {
+  const t = useTranslation();
 
+  useEffect(() => {
+    const timer = window.setTimeout(() => onDone(toast.id), 3500);
+    return () => window.clearTimeout(timer);
+  }, [onDone, toast.id]);
+  const Icon = toast.variant === 'success' ? IconCircleCheck : IconInfoCircle;
   return (
     <div
       className={clsx(
-        'flex items-center gap-2 px-4 py-3 rounded-lg shadow-lg text-sm font-medium min-w-[280px] max-w-[400px] animate-in slide-in-from-right',
-        variantStyles[toast.variant],
+        'enter pointer-events-auto flex max-w-full items-center gap-2 rounded-xl bg-white pl-4 pr-1 text-sm shadow-dialog',
+        colors[toast.variant],
       )}
-      role="alert"
     >
-      <span className="flex-1">{toast.message}</span>
+      <Icon size={20} aria-hidden />
+      {t(toast.message)}
       <button
-        onClick={onDone}
-        className="opacity-70 hover:opacity-100 text-white"
-        aria-label="关闭"
+        className="icon-button"
+        type="button"
+        aria-label={t('关闭提示')}
+        onClick={() => onDone(toast.id)}
       >
-        ✕
+        <IconX size={16} aria-hidden />
       </button>
     </div>
   );

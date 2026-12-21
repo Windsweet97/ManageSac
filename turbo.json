@@ -6,12 +6,15 @@
     "SCHOOL_TIME_ZONE",
     "BACKEND_PORT",
     "PORT",
-    "WATCHPACK_POLLING"
+    "WATCHPACK_POLLING",
+    "REQUIRE_DATABASE",
+    "NEXT_TELEMETRY_DISABLED"
   ],
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
-      "outputs": ["dist/**", ".next/**", "!.next/cache/**"]
+      "outputs": ["dist/**", ".next/**", "!.next/cache/**"],
+      "env": ["BACKEND_PORT"]
     },
     "dev": {
       "dependsOn": ["^build"],

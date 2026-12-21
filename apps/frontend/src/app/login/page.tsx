@@ -1,13 +1,28 @@
+'use client';
+import { useTranslation } from '@/lib/language';
+
+import { LanguageSwitch } from '@/lib/language';
+import { Brand } from '@/components/layout/Brand';
 import { IdentityPicker } from '@/components/layout/IdentityPicker';
 
 export default function LoginPage() {
+  const t = useTranslation();
+
   return (
-    <main className="grid min-h-screen place-items-center bg-gray-50 p-5">
-      <section className="w-full max-w-md rounded-xl border border-gray-200 bg-white p-8 shadow-sm">
-        <h1 className="text-2xl font-semibold text-primary-dark">模块开发工作台</h1>
-        <p className="mb-7 mt-2 text-sm text-gray-600">选择一个示例身份，体验该角色可用的模块。</p>
-        <IdentityPicker />
-      </section>
+    <main className="grid min-h-dvh place-items-center p-4 sm:p-8">
+      <div className="w-full min-w-0 max-w-[912px]">
+        <header className="mb-6 flex items-center justify-between gap-2">
+          <Brand />
+          <LanguageSwitch />
+          <span className="inline-flex items-center gap-2 text-sm text-muted">{t('本地演示')}</span>
+        </header>
+        <div className="panel">
+          <IdentityPicker />
+        </div>
+        <p className="mt-6 text-center text-sm text-muted">
+          {t('所有账号与学生资料均为虚构数据。')}
+        </p>
+      </div>
     </main>
   );
 }

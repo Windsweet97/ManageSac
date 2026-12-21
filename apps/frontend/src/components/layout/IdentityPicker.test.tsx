@@ -1,6 +1,7 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { demoId } from 'shared';
+import { IdentitySwitch } from './IdentitySwitch';
 import { IdentityPicker } from './IdentityPicker';
 import { useAuthStore } from '@/store/auth';
 
@@ -24,7 +25,7 @@ describe('示例身份选择', () => {
       },
     });
     render(<IdentityPicker />);
-    fireEvent.change(screen.getByLabelText('角色'), { target: { value: 'SecurityGuard' } });
+    fireEvent.click(screen.getByRole('radio', { name: '门岗' }));
     fireEvent.click(screen.getByRole('button', { name: '一键登录' }));
     await waitFor(() => expect(replace).toHaveBeenCalledWith('/takeout/gate'));
     expect(post).toHaveBeenCalledWith('/auth/dev-login', { role: 'SecurityGuard' });
@@ -35,11 +36,26 @@ describe('示例身份选择', () => {
     const user = { id: demoId(4), role: 'Teacher' as const, email: 'demo-04@example.invalid' };
     useAuthStore.getState().signIn({ user, accessToken: 'demo-session', expiresIn: 3600 });
     post.mockRejectedValue(new Error('暂时离线'));
-    render(<IdentityPicker compact />);
+    render(<IdentitySwitch />);
     fireEvent.change(screen.getByLabelText('切换身份'), { target: { value: demoId(5) } });
     expect(await screen.findByRole('alert')).toBeInTheDocument();
     expect(post).toHaveBeenCalledWith('/auth/dev-login', { userId: demoId(5) });
     expect(useAuthStore.getState().user).toEqual(user);
+    expect(replace).not.toHaveBeenCalled();
+  });
+
+  it('切换请求返回前已退出，旧响应不会恢复登录', async () => {
+    const user = { id: demoId(4), role: 'Teacher' as const, email: 'teacher@example.invalid' };
+    useAuthStore.getState().signIn({ user, accessToken: 'A', expiresIn: 3600 });
+    post.mockResolvedValue({
+      data: { user: { ...user, id: demoId(5) }, accessToken: 'B', expiresIn: 3600 },
+    });
+    render(<IdentitySwitch />);
+    fireEvent.change(screen.getByLabelText('切换身份'), { target: { value: demoId(5) } });
+    await act(async () => {
+      useAuthStore.getState().clear();
+    });
+    expect(useAuthStore.getState().user).toBeNull();
     expect(replace).not.toHaveBeenCalled();
   });
 });

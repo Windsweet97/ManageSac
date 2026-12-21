@@ -63,6 +63,22 @@ describe('模拟登录与访问令牌', () => {
     await expect(auth.login({})).rejects.toThrow('请选择');
     await expect(auth.login({ userId: user.id, role: RoleCode.Teacher })).rejects.toThrow('请选择');
   });
+  it('已撤销的示例角色和混合门岗身份不能通过登录', async () => {
+    for (const roles of [
+      [],
+      [{ role: { code: 'STUDENT' } }],
+      [...user.roles, { role: { code: 'SECURITY_GUARD' } }],
+    ]) {
+      await expect(
+        fixture({ ...user, roles }).auth.login({ userId: user.id }),
+      ).rejects.toMatchObject({ status: 404 });
+    }
+  });
+  it('纯管理角色无需查询班主任关系', async () => {
+    const { auth } = fixture({ ...user, roles: [{ role: { code: 'ADMIN' } }] });
+    const result = await auth.login({ role: RoleCode.Admin });
+    expect(result.user.isHomeroomTeacher).toBe(false);
+  });
   it('生产环境关闭开发登录', async () => {
     vi.stubEnv('NODE_ENV', 'production');
     await expect(fixture().auth.login({ role: RoleCode.Teacher })).rejects.toMatchObject({
