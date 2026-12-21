@@ -1,0 +1,98 @@
+// Only run on a disposable seeded development database.
+import assert from 'node:assert/strict';
+const tokens = {};
+const uid = (n) => '00000000-0000-4000-8000-' + String(n).padStart(12, '0');
+async function call(n, path = '', body, status = body ? 201 : 200) {
+  const res = await fetch(
+    'http://localhost:3001/api/' + (path === 'login' ? 'auth/dev-login' : 'campus' + path),
+    {
+      method: body ? 'POST' : 'GET',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tokens[n] },
+      body: JSON.stringify(body),
+    },
+  );
+  const value = await res.json();
+  assert.equal(res.status, status, JSON.stringify(value));
+  return value;
+}
+for (const n of [1, 4, 5, 6, 7, 9, 11, 12])
+  tokens[n] = (await call(n, 'login', { userId: uid(n) }, 200)).accessToken;
+const local = (offset) => new Date(Date.now() + (480 + offset) * 60000).toISOString().slice(0, 16);
+const studentId = uid(11);
+const data = { 開始: local(-15), 結束: local(60), 假別: '病假', 去向: '診所', 事由: 'private' };
+await call(7, '/leave', { studentId, data }, 403);
+await call(12, '/leave', { studentId: uid(12), data }, 400);
+const { id } = await call(11, '/leave', { studentId, data });
+await call(11, '/leave', { studentId, data }, 409);
+const change = (n, state, revision, status) => call(n, '/leave/' + id, { state, revision }, status);
+await change(1, '已批准', 0, 403);
+await change(6, '待班主任審批', 0);
+await change(5, '待行政審批', 1, 403);
+await change(4, '待行政審批', 1);
+await change(4, '待行政審批', 1, 409);
+await change(1, '已批准', 2);
+const gate = await call(9);
+assert.equal(gate.rows.find((r) => r.id === id).data.事由, undefined);
+assert.equal(gate.modules.length, 1);
+await change(9, '已離校', 3);
+await change(9, '已返校', 4);
+assert.ok(!(await call(9)).rows.some((r) => r.id === id));
+assert.equal((await call(11)).rows.find((r) => r.id === id).history.length, 6);
+console.log('Leave workflow passed');
+await call(11, '/exchange/managebac', undefined, 403);
+for (const provider of ['managebac', 'feishu', 'lark']) {
+  const feed = await call(1, '/exchange/' + provider);
+  assert.ok(feed.items.some((r) => r.id === id));
+  assert.ok(!JSON.stringify(feed).includes('private'));
+}
+const add = (n, kind, data, status) => call(n, '/' + kind, { studentId, data }, status);
+const schedule = {
+  開始: local(20),
+  結束: local(50),
+  任課教師: 'A',
+  地點: '102',
+  課程或活動: 'English',
+};
+await add(4, 'schedule', schedule);
+await add(4, 'schedule', schedule, 409);
+const attendance = {
+  日期: local(0).slice(0, 10),
+  類別: '課堂',
+  出勤: '請假',
+  課程或時段: 'English',
+};
+await add(4, 'attendance', attendance);
+await add(4, 'attendance', attendance, 409);
+const hw = await add(4, 'homework', { 題目: '1', 科目: 'Math', 要求: '1+1', 截止: local(20) });
+await call(11, '/homework/' + hw.id, { state: '已提交', revision: 0, note: '2' });
+await call(4, '/homework/' + hw.id, { state: '已批閱', revision: 1, note: '正確' });
+await add(1, 'notice', {
+  標題: '活動',
+  內容: '測試',
+  渠道: 'LED',
+  開始: local(-10),
+  結束: local(10),
+});
+assert.ok((await call(1, '/exchange/led')).items.length);
+await add(11, 'transcript', { 學期: '2026', 語言: '英文', 用途: '申請' });
+await add(1, 'tuition', { 項目: '學費', 金額: '100', 幣別: 'CNY', 到期: local(0).slice(0, 10) });
+await add(11, 'uniform', { 款式: '夏季', 尺碼: 'L', 數量: '2' });
+await add(11, 'cafe', { 餐飲: '拿鐵', 取餐: local(20), 數量: '1' });
+await add(11, 'card', { 服務: '新辦', 說明: '入學' });
+await add(1, 'ledger', { 類別: '充值', 金額: '20', 交易編號: '001' });
+await add(1, 'ledger', { 類別: '飲水', 金額: '21', 交易編號: '002' }, 409);
+await add(1, 'ledger', { 類別: '飲水', 金額: '1', 交易編號: '002' });
+await add(11, 'study', { 單字: 'blue', 釋義: '藍色', 例句: 'Blue sky' });
+await add(4, 'corner', { 主題: '會議', 內容: '週二' });
+assert.ok(!(await call(11)).rows.some((x) => x.kind === 'corner'));
+console.log('Campus modules passed');
+await call(1, '/import/face-terminal/attendance', {
+  studentId,
+  data: { ...attendance, 類別: '到校', 出勤: '出席' },
+});
+await call(4, '/import/managebac/schedule', { studentId, data: schedule }, 403);
+await call(1, '/import/managebac/schedule', {
+  studentId,
+  data: { ...schedule, 開始: local(100), 結束: local(200) },
+});
+console.log('Import checks passed');

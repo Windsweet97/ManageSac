@@ -1,3 +1,4 @@
+import { CampusController } from './campus/campus.controller';
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
@@ -26,7 +27,10 @@ import { TakeoutModule } from './takeout/takeout.module';
       },
     }),
   ],
-  controllers: process.env.NODE_ENV === 'production' ? [] : [AuthController],
+  controllers: [
+    CampusController,
+    ...(process.env.NODE_ENV === 'production' ? [] : [AuthController]),
+  ],
   providers: [
     JwtStrategy,
     { provide: APP_GUARD, useClass: JwtAuthGuard },
