@@ -1,0 +1,32 @@
+{
+  "name": "managesaie-module-starter",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "setup": "node --env-file=.env.example scripts/setup.mjs",
+    "dev": "node --env-file=.env.example node_modules/turbo/bin/turbo run dev",
+    "build": "turbo run build",
+    "typecheck": "turbo run typecheck && tsc -p prisma/tsconfig.json",
+    "lint": "turbo run lint && eslint \"prisma/**/*.ts\"",
+    "test": "turbo run test",
+    "seed": "node --env-file=.env.example node_modules/ts-node/dist/bin.js -P prisma/tsconfig.json prisma/seed.ts",
+    "prisma:generate": "prisma generate --schema prisma/schema.prisma"
+  },
+  "packageManager": "pnpm@9.15.4",
+  "engines": {
+    "node": "^22.9.0 || ^24.0.0",
+    "pnpm": ">=9 <10"
+  },
+  "devDependencies": {
+    "@prisma/client": "5.22.0",
+    "@typescript-eslint/eslint-plugin": "8.60.1",
+    "@typescript-eslint/parser": "8.60.1",
+    "eslint": "8.57.1",
+    "prettier": "3.8.3",
+    "prisma": "5.22.0",
+    "turbo": "2.9.16",
+    "typescript": "5.9.3",
+    "@types/node": "20.19.41",
+    "ts-node": "10.9.2"
+  }
+}

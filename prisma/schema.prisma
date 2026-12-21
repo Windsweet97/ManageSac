@@ -1,0 +1,332 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum RoleCode {
+  ADMIN
+  PRINCIPAL
+  COORDINATOR
+  TEACHER
+  STUDENT
+  PARENT
+  DORM_MANAGER
+  SECURITY_GUARD
+}
+
+enum UserStatus {
+  ACTIVE
+  INACTIVE
+  PENDING_PASSWORD_CHANGE
+}
+
+enum ParentRelationship {
+  FATHER
+  MOTHER
+  GUARDIAN
+  OTHER
+}
+
+enum CoordinatorScopeType {
+  GRADE
+  PROGRAM
+  COURSE
+}
+
+enum AcademicYearStatus {
+  PLANNING
+  ACTIVE
+  ARCHIVED
+}
+
+enum ClassType {
+  HOMEROOM
+  ADVISORY
+  SUBJECT_CLASS
+}
+
+model User {
+  id                                String                      @id @default(uuid())
+  email                             String                      @unique
+  fullName                          String
+  aliasName                         String?                     @db.VarChar(120)
+  preferredName                     String?                     @db.VarChar(120)
+  status                            UserStatus                  @default(ACTIVE)
+  tokenVersion                      Int                         @default(0)
+  mustChangePassword                Boolean                     @default(false)
+  deletedAt                         DateTime?
+  roles                             UserRole[]
+  studentProfile                    StudentProfile?
+  parentLinks                       ParentStudent[]             @relation("ParentUser")
+  studentLinks                      ParentStudent[]             @relation("StudentUser")
+  coordinatorScopes                 CoordinatorScope[]          @relation("CoordinatorScopeOwner")
+  homeroomTeacherAssignments        HomeroomTeacherAssignment[] @relation("HomeroomTeacher")
+  homeroomTeacherAssignmentsCreated HomeroomTeacherAssignment[] @relation("HomeroomTeacherCreatedBy")
+  homeroomTeacherAssignmentsEnded   HomeroomTeacherAssignment[] @relation("HomeroomTeacherEndedBy")
+  homeroomStudentEnrollments        HomeroomStudentEnrollment[] @relation("HomeroomStudent")
+  homeroomStudentEnrollmentsCreated HomeroomStudentEnrollment[] @relation("HomeroomStudentCreatedBy")
+  homeroomStudentEnrollmentsEnded   HomeroomStudentEnrollment[] @relation("HomeroomStudentEndedBy")
+  takeoutPermissionsAsStudent       TakeoutPermission[]         @relation("TakeoutPermissionStudent")
+  takeoutPermissionsCreated         TakeoutPermission[]         @relation("TakeoutPermissionCreatedBy")
+  takeoutPermissionsRevoked         TakeoutPermission[]         @relation("TakeoutPermissionRevokedBy")
+  takeoutPickupsAsStudent           TakeoutPickup[]             @relation("TakeoutPickupStudent")
+  takeoutPickupsConfirmed           TakeoutPickup[]             @relation("TakeoutPickupConfirmedBy")
+  takeoutPickupsVoided              TakeoutPickup[]             @relation("TakeoutPickupVoidedBy")
+
+  takeoutCommands TakeoutCommand[]
+
+  @@map("users")
+}
+
+model Role {
+  id   String   @id @default(uuid())
+  code RoleCode @unique
+  name String
+
+  userRoles UserRole[]
+
+  @@map("roles")
+}
+
+model UserRole {
+  id          String   @id @default(uuid())
+  userId      String
+  roleId      String
+  createdAt   DateTime @default(now())
+  createdById String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role Role @relation(fields: [roleId], references: [id])
+
+  @@unique([userId, roleId])
+  @@map("user_roles")
+}
+
+model StudentProfile {
+  id            String @id @default(uuid())
+  userId        String @unique
+  studentNumber String @unique
+  gradeLevel    String
+  user          User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("student_profiles")
+}
+
+model ParentStudent {
+  id               String             @id @default(uuid())
+  parentId         String
+  studentId        String
+  relationship     ParentRelationship
+  isPrimaryContact Boolean            @default(false)
+  createdAt        DateTime           @default(now())
+  createdById      String?
+
+  parent  User @relation("ParentUser", fields: [parentId], references: [id])
+  student User @relation("StudentUser", fields: [studentId], references: [id])
+
+  @@unique([parentId, studentId])
+  @@map("parent_students")
+}
+
+model CoordinatorScope {
+  id            String               @id @default(uuid())
+  coordinatorId String
+  scopeType     CoordinatorScopeType
+  scopeId       String
+  createdAt     DateTime             @default(now())
+
+  coordinator User @relation("CoordinatorScopeOwner", fields: [coordinatorId], references: [id], onDelete: Cascade)
+
+  @@unique([coordinatorId, scopeType, scopeId])
+  @@map("coordinator_scopes")
+}
+
+model AcademicYear {
+  id        String             @id @default(uuid())
+  name      String             @unique
+  startDate DateTime
+  endDate   DateTime
+  status    AcademicYearStatus @default(PLANNING)
+  isActive  Boolean            @default(false)
+  classes   Class[]
+
+  @@map("academic_years")
+}
+
+model Class {
+  id                         String                      @id @default(uuid())
+  name                       String
+  classType                  ClassType
+  academicYearId             String
+  gradeLevel                 String?
+  homeroomKey                String?                     @unique @db.VarChar(255)
+  archivedAt                 DateTime?
+  deletedAt                  DateTime?
+  createdById                String
+  academicYear               AcademicYear                @relation(fields: [academicYearId], references: [id])
+  homeroomTeacherAssignments HomeroomTeacherAssignment[]
+  homeroomStudentEnrollments HomeroomStudentEnrollment[]
+  takeoutPermissions         TakeoutPermission[]
+
+  @@map("classes")
+}
+
+model HomeroomTeacherAssignment {
+  id              String    @id @default(uuid())
+  homeroomClassId String
+  teacherId       String
+  effectiveFrom   DateTime  @default(now())
+  effectiveTo     DateTime?
+  activeKey       String?   @unique @db.VarChar(36)
+  createdById     String
+  endedById       String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  homeroomClass Class @relation(fields: [homeroomClassId], references: [id], onDelete: Restrict)
+  teacher       User  @relation("HomeroomTeacher", fields: [teacherId], references: [id], onDelete: Restrict)
+  createdBy     User  @relation("HomeroomTeacherCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  endedBy       User? @relation("HomeroomTeacherEndedBy", fields: [endedById], references: [id], onDelete: SetNull)
+
+  @@index([teacherId, effectiveFrom, effectiveTo], map: "homeroom_teacher_teacher_dates_idx")
+  @@index([homeroomClassId, effectiveFrom, effectiveTo], map: "homeroom_teacher_class_dates_idx")
+  @@map("homeroom_teacher_assignments")
+}
+
+model HomeroomStudentEnrollment {
+  id              String    @id @default(uuid())
+  homeroomClassId String
+  studentId       String
+  effectiveFrom   DateTime  @default(now())
+  effectiveTo     DateTime?
+  activeKey       String?   @unique @db.VarChar(80)
+  createdById     String
+  endedById       String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  homeroomClass Class @relation(fields: [homeroomClassId], references: [id], onDelete: Restrict)
+  student       User  @relation("HomeroomStudent", fields: [studentId], references: [id], onDelete: Restrict)
+  createdBy     User  @relation("HomeroomStudentCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  endedBy       User? @relation("HomeroomStudentEndedBy", fields: [endedById], references: [id], onDelete: SetNull)
+
+  @@index([studentId, effectiveFrom, effectiveTo], map: "homeroom_student_student_dates_idx")
+  @@index([homeroomClassId, effectiveFrom, effectiveTo], map: "homeroom_student_class_dates_idx")
+  @@map("homeroom_student_enrollments")
+}
+
+model AuditLog {
+  id             String   @id @default(uuid())
+  event          String
+  actorId        String?
+  targetType     String
+  targetId       String?
+  beforeSnapshot Json?
+  afterSnapshot  Json?
+  metadata       Json?
+  createdAt      DateTime @default(now())
+
+  @@index([targetType, targetId])
+  @@index([actorId, createdAt(sort: Desc)])
+  @@map("audit_logs")
+}
+
+enum Weekday {
+  MONDAY
+  TUESDAY
+  WEDNESDAY
+  THURSDAY
+  FRIDAY
+  SATURDAY
+  SUNDAY
+}
+
+enum TakeoutMeal {
+  BREAKFAST
+  LUNCH
+  DINNER
+}
+
+enum TakeoutPermissionType {
+  SINGLE_DAY
+  DATE_RANGE
+  WEEKLY
+  LONG_TERM
+}
+
+enum TakeoutPermissionStatus {
+  ACTIVE
+  REVOKED
+}
+
+enum TakeoutPickupStatus {
+  CONFIRMED
+  VOIDED
+}
+
+model TakeoutPermission {
+  id              String                  @id @default(uuid())
+  studentId       String
+  homeroomClassId String
+  type            TakeoutPermissionType
+  startDate       DateTime                @db.Date
+  endDate         DateTime                @db.Date
+  weekdays        Weekday[]
+  meals           TakeoutMeal[]
+  status          TakeoutPermissionStatus @default(ACTIVE)
+  note            String?                 @db.VarChar(200)
+  createdById     String
+  revokedById     String?
+  revokedAt       DateTime?
+  createdAt       DateTime                @default(now())
+  updatedAt       DateTime                @updatedAt
+
+  student       User            @relation("TakeoutPermissionStudent", fields: [studentId], references: [id], onDelete: Restrict)
+  homeroomClass Class           @relation(fields: [homeroomClassId], references: [id], onDelete: Restrict)
+  createdBy     User            @relation("TakeoutPermissionCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  revokedBy     User?           @relation("TakeoutPermissionRevokedBy", fields: [revokedById], references: [id], onDelete: Restrict)
+  pickups       TakeoutPickup[]
+
+  @@index([studentId, status, startDate, endDate])
+  @@map("takeout_permissions")
+}
+
+model TakeoutPickup {
+  id            String              @id @default(uuid())
+  studentId     String
+  pickupDate    DateTime            @db.Date
+  meal          TakeoutMeal
+  permissionId  String
+  status        TakeoutPickupStatus @default(CONFIRMED)
+  activeKey     String?             @unique @db.VarChar(80)
+  confirmedById String
+  confirmedAt   DateTime            @default(now())
+  voidedById    String?
+  voidedAt      DateTime?
+
+  student     User              @relation("TakeoutPickupStudent", fields: [studentId], references: [id], onDelete: Restrict)
+  permission  TakeoutPermission @relation(fields: [permissionId], references: [id], onDelete: Restrict)
+  confirmedBy User              @relation("TakeoutPickupConfirmedBy", fields: [confirmedById], references: [id], onDelete: Restrict)
+  voidedBy    User?             @relation("TakeoutPickupVoidedBy", fields: [voidedById], references: [id], onDelete: Restrict)
+
+  @@index([pickupDate, meal, status])
+  @@index([studentId, pickupDate])
+  @@map("takeout_pickups")
+}
+
+// 同一操作者的同键请求只提交一次，回执只存本次操作的业务记录编号。
+model TakeoutCommand {
+  actorId     String
+  key         String
+  fingerprint String
+  recordIds   String[]
+
+  actor User @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@id([actorId, key])
+  @@map("takeout_commands")
+}

@@ -1,0 +1,15 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --color-primary: #185fa5;
+  --color-primary-light: #e6f1fb;
+  --topbar-height: 56px;
+  --sidebar-width: 240px;
+  --sidebar-collapsed-width: 56px;
+}
+
+body {
+  @apply bg-white text-gray-900 antialiased;
+}
