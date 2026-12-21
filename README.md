@@ -90,7 +90,7 @@ flowchart TD
 
 ## 环境与数据
 
-- 已有 PostgreSQL 16 时，可导出专用开发库的 `DATABASE_URL` 并省略 Docker。环境变量优先于 [示例配置](.env.example)。默认数据库端口为 55432，学校时区为 `Asia/Singapore`。
+- 已有 PostgreSQL 16 时，可导出专用开发库的 `DATABASE_URL` 并省略 Docker。环境变量优先于 [示例配置](.env.example)。默认数据库端口为 55432，学校时区为 `UTC+8`。
 - `pnpm run setup` 按锁文件安装、生成 Prisma Client、应用迁移、构建共享包并导入示例数据。请保留 `run`，裸命令 `pnpm setup` 会配置 pnpm 自身。
 - 改端口可用 `PORT=3100 BACKEND_PORT=3101 pnpm dev`。热更新默认监听文件，网络盘可设置 `WATCHPACK_POLLING=1200`。按 Ctrl+C 停止开发服务，`docker compose stop` 保留数据库卷。
 - 登录仅用于本地演示。会话在当前标签页保留一小时。生产模式关闭示例登录，接入时使用主项目认证和独立密钥。
