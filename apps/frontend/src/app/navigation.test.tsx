@@ -10,13 +10,19 @@ import Main from './(main)/layout';
 import Workspace from './(main)/workspace/page';
 import Template from './(main)/_template/page';
 
-const { get, replace, path } = vi.hoisted(() => ({
+const { get, replace, path, news } = vi.hoisted(() => ({
   get: vi.fn(),
+  news: vi.fn(),
   replace: vi.fn(),
   path: vi.fn(),
 }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace }), usePathname: path }));
-vi.mock('@/lib/api', () => ({ api: { get } }));
+vi.mock('@/lib/api', () => ({
+  api: {
+    get: (url: string, ...args: unknown[]) =>
+      url === '/campus/announcements' ? news(url, ...args) : get(url, ...args),
+  },
+}));
 
 const overview: Overview = {
   date: '2026-09-05',
@@ -46,6 +52,7 @@ beforeEach(() => {
   useAuthStore.getState().clear();
   replace.mockReset();
   path.mockReturnValue('/workspace');
+  news.mockReset().mockResolvedValue({ data: { items: [] } });
   get.mockReset().mockResolvedValue({ data: overview });
 });
 afterEach(() => {
@@ -182,4 +189,29 @@ describe('反馈与分页', () => {
     fireEvent.click(nav.getByLabelText('上一页'));
     expect(move).toHaveBeenLastCalledWith(1);
   });
+});
+
+it('shows the latest bulletin to students without reading takeout data', async () => {
+  signIn('Student', false);
+  news.mockResolvedValue({
+    data: {
+      items: [
+        {
+          id: '1',
+          title: 'Week 18',
+          summary: 'School updates',
+          startsAt: '2026-12-14T08:00',
+          reportUrl: 'https://school.feishu.cn/wiki/week18',
+          sections: [{ title: '通知', url: 'https://school.feishu.cn/wiki/week18#news' }],
+        },
+      ],
+    },
+  });
+  render(<Workspace />);
+  expect(await screen.findByRole('link', { name: '通知' })).toHaveAttribute(
+    'href',
+    'https://school.feishu.cn/wiki/week18#news',
+  );
+  expect(screen.queryByText('管理公告')).toBeNull();
+  expect(get).not.toHaveBeenCalled();
 });

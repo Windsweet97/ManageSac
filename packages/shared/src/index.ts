@@ -4,3 +4,4 @@ export * from './demo';
 export * from './takeout/contracts';
 export * from './takeout/calendar';
 export * from './takeout/validation';
+export * from './announcements';

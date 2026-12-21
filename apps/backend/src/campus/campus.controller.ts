@@ -1,3 +1,5 @@
+import { publicNotice, validateNotice } from './announcements';
+import type { NoticeFeed } from 'shared';
 import { feedKinds, project } from './integrations';
 import {
   BadRequestException,
@@ -134,6 +136,28 @@ async function audit(db: DB, u: Actor, r: CampusRecord) {
 @Roles(...Object.values(RoleCode))
 export class CampusController {
   constructor(@Inject(PrismaService) private db: PrismaService) {}
+  @Get('announcements')
+  async announcements(): Promise<NoticeFeed> {
+    const time = now();
+    const rows = await this.db.campusRecord.findMany({
+      where: {
+        kind: 'notice',
+        state: '已發布',
+        studentId: null,
+        AND: [{ data: { path: ['開始'], lte: time } }, { data: { path: ['結束'], gt: time } }],
+        OR: ['全校', '週報'].map((channel) => ({ data: { path: ['渠道'], equals: channel } })),
+      },
+      select: { id: true, data: true },
+      orderBy: { createdAt: 'desc' },
+    });
+    return {
+      version: 1,
+      timeZone: schoolTimeZone(),
+      items: rows
+        .map((row) => publicNotice(row.id, row.data as Fields))
+        .sort((a, b) => b.startsAt.localeCompare(a.startsAt)),
+    };
+  }
   @Get('exchange/:provider')
   @Roles(RoleCode.Admin)
   async exchange(@Param('provider') provider: string) {
@@ -219,6 +243,9 @@ export class CampusController {
     @Request() req: AuthenticatedRequest,
     @Body() body: { studentId: string; data: Fields },
   ) {
+    if (['feishu', 'lark'].includes(source) && kind === 'weekly') {
+      return this.create('notice', req, { studentId: '', data: { ...body?.data, 渠道: '週報' } });
+    }
     if (source === 'managebac' && ['schedule', 'homework', 'attendance'].includes(kind))
       return this.create(kind, req, body);
     if (source === 'face-terminal' && kind === 'attendance') {
@@ -237,11 +264,20 @@ export class CampusController {
       throw new ForbiddenException();
     const spec = catalog[kind],
       data = validate(spec.fields, body?.data);
+    if (kind === 'notice') validateNotice(data, body.data, now());
     return this.db.$transaction(async (db) => {
       const studentId = spec.global ? null : body?.studentId;
       if (!spec.global && !(await roster(db, u)).some((x) => x.id === studentId))
         throw new ForbiddenException();
       let state = spec.initial;
+      if (kind === 'notice' && data.渠道 === '週報') {
+        const url = data.週報連結;
+        await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${url}))`;
+        const duplicate = await db.campusRecord.findFirst({
+          where: { kind, state, data: { path: ['週報連結'], equals: url } },
+        });
+        if (duplicate) return { id: duplicate.id, state, duplicate: true };
+      }
       if (kind === 'ledger' || kind === 'attendance') {
         await db.$queryRaw`SELECT id FROM users WHERE id=${studentId} FOR UPDATE`;
         const entries = await db.campusRecord.findMany({ where: { kind, studentId } });

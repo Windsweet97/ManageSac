@@ -1,6 +1,7 @@
 'use client';
 import { demoName, useTranslation } from '@/lib/language';
 
+import { Announcements } from './Announcements';
 import Link from 'next/link';
 import {
   IconArrowRight,
@@ -81,7 +82,7 @@ export default function WorkspacePage() {
   const canRead = !!user && canViewTakeout(user);
   const { data, error, loading, reload } = useRead<Overview>(canRead ? '/takeout/overview' : null);
   if (!user) return null;
-  if (error?.status === 403) return <ForbiddenState backHref="/login" backLabel={t('切换身份')} />;
+
   const Icon = identities[user.role].icon;
 
   return (
@@ -103,7 +104,10 @@ export default function WorkspacePage() {
           </Link>
         )}
       </header>
-      {canRead ? (
+      <Announcements />
+      {error?.status === 403 ? (
+        <ForbiddenState backHref="/login" backLabel={t('切换身份')} />
+      ) : canRead ? (
         <section className="panel p-4 sm:p-6" aria-labelledby="overview-title">
           <div className="page-heading mb-2 border-b border-line pb-4">
             <div>

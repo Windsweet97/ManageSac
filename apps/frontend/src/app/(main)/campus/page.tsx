@@ -1,4 +1,7 @@
 'use client';
+import { useSearchParams } from 'next/navigation';
+import { Suspense } from 'react';
+import { weeklySections } from 'shared';
 import { demoName, useTranslation } from '@/lib/language';
 
 import { useEffect, useState, FormEvent } from 'react';
@@ -50,6 +53,55 @@ const labels: Record<string, string> = {
   已掌握: '我記住了',
   待複習: '再次練習',
 };
+function Channel() {
+  const t = useTranslation();
+  const [channel, setChannel] = useState('全校');
+  return (
+    <>
+      <label className="text-sm">
+        {t('渠道')}
+        <select
+          className={input}
+          name="渠道"
+          value={channel}
+          onChange={(e) => setChannel(e.target.value)}
+        >
+          {['全校', '週報', 'LED', '午間廣播'].map((x) => (
+            <option value={x} key={x}>
+              {t(x)}
+            </option>
+          ))}
+        </select>
+      </label>
+      {channel === '週報' && (
+        <>
+          <label className="text-sm">
+            {t('週報連結')}
+            <input
+              className={input}
+              required
+              name="週報連結"
+              type="url"
+              placeholder="https://…feishu.cn/wiki/…"
+            />
+          </label>
+          <details className="sm:col-span-2 text-sm">
+            <summary className="cursor-pointer text-primary">{t('欄目錨點（選填）')}</summary>
+            <p className="my-2 text-muted">{t('貼上各欄目連結中井號後的文字。')}</p>
+            <div className="grid gap-3 sm:grid-cols-2">
+              {weeklySections.map((section) => (
+                <label key={section}>
+                  {t(section)}
+                  <input className={input} name={section} maxLength={121} />
+                </label>
+              ))}
+            </div>
+          </details>
+        </>
+      )}
+    </>
+  );
+}
 function Field({ name, type }: { name: string; type: string }) {
   const t = useTranslation();
 
@@ -80,11 +132,20 @@ function Field({ name, type }: { name: string; type: string }) {
   );
 }
 export default function CampusPage() {
+  return (
+    <Suspense fallback={null}>
+      <CampusContent />
+    </Suspense>
+  );
+}
+function CampusContent() {
+  const params = useSearchParams();
   const t = useTranslation();
 
   const role = useAuthStore((s) => s.user?.role);
   const [view, setView] = useState<Overview>();
-  const [tab, setTab] = useState('');
+  const [selected, setTab] = useState('');
+  const tab = selected || (params?.get('tab') === 'notice' ? 'notice' : '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [query, setQuery] = useState('');
@@ -97,7 +158,11 @@ export default function CampusPage() {
     setError('');
     try {
       if (url) {
-        await api.post(url, body);
+        const response = await api.post<{ duplicate?: boolean }>(url, body);
+        if (response.data?.duplicate) {
+          setError('此週報已發布，請先撤下舊版再更新');
+          return;
+        }
         setOpen(false);
         setQuery('');
         setTodo(false);
@@ -298,9 +363,13 @@ export default function CampusPage() {
               </select>
             </label>
           )}
-          {Object.entries(mod.fields).map(([name, type]) => (
-            <Field key={name} name={name} type={type} />
-          ))}
+          {Object.entries(mod.fields).map(([name, type]) =>
+            mod.kind === 'notice' && name === '渠道' ? (
+              <Channel key={name} />
+            ) : (
+              <Field key={name} name={name} type={type} />
+            ),
+          )}
           <div className="self-end">
             <button className={button} disabled={busy || (!mod.global && !names.size)}>
               {t('送出')}
