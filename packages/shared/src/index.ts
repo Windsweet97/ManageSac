@@ -6,3 +6,4 @@ export * from './takeout/calendar';
 export * from './takeout/validation';
 export * from './announcements';
 export * from './school-calendar';
+export * from './attendance';

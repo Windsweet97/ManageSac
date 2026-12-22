@@ -1,4 +1,5 @@
 'use client';
+import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { Suspense } from 'react';
 import { weeklySections } from 'shared';
@@ -299,6 +300,11 @@ function CampusContent() {
         <button className="text-sm text-primary" disabled={busy} onClick={() => reload()}>
           {t('重新整理')}
         </button>
+        {mod.kind === 'attendance' && (
+          <Link className={button} href="/attendance">
+            {t('開啟考勤工作台')}
+          </Link>
+        )}
         {mod.write && (
           <button className={button} onClick={() => setOpen(!open)}>
             {t(open ? '收起' : mod.kind === 'leave' ? '申請請假' : '新增紀錄')}
